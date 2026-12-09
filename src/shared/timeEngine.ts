@@ -91,6 +91,8 @@ export function isSantaPresent(
   })
 }
 
+export const ALERT_AUTO_DISMISS_MS = 60_000
+
 export function getImminentSchedules(
   now: Date,
   schedules: ScheduleItem[]
@@ -102,8 +104,15 @@ export function getImminentSchedules(
       const dueMs = new Date(item.dueAt).getTime()
       if (Number.isNaN(dueMs)) return false
       const windowMs = Math.max(1, item.alertMinutesBefore) * 60_000
-      const diffMs = dueMs - nowMs
-      return diffMs <= windowMs && diffMs >= -5 * 60_000
+      const baseTriggerMs = dueMs - windowMs
+      const createdMs = item.createdAt ? new Date(item.createdAt).getTime() : Number.NaN
+      // If created while already inside its alert window (e.g. quick test), trigger immediately on creation
+      const triggerMs =
+        !Number.isNaN(createdMs) && createdMs > baseTriggerMs && createdMs <= dueMs
+          ? createdMs
+          : baseTriggerMs
+      const elapsedSinceTrigger = nowMs - triggerMs
+      return elapsedSinceTrigger >= 0 && elapsedSinceTrigger < ALERT_AUTO_DISMISS_MS
     })
     .sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime())
 }

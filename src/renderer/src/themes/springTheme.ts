@@ -1,5 +1,6 @@
 import type { SceneSnapshot } from '@shared/types'
 import { drawSprite, type Palette, type SpriteGrid } from '../pixelArt/sprites'
+import { drawScheduleFireworks } from './fireworks'
 import { drawSharedMailbox } from './mailboxRenderer'
 import {
   PIXEL_HEIGHT,
@@ -344,36 +345,18 @@ function drawLanterns(
   elapsedMs: number
 ): void {
   if (snapshot.lightMode === 'off') return
-  const isUrgent = snapshot.lightMode === 'urgent-blink'
   const t = elapsedMs / 1000
-
-  if (isUrgent) {
-    const pulse = Math.sin(t * 14) > 0
-    ctx.fillStyle = pulse ? 'rgba(253, 224, 71, 0.24)' : 'rgba(244, 114, 182, 0.24)'
-    ctx.fillRect(54, 34, 52, 44)
-  }
 
   for (let i = 0; i < LANTERNS.length; i++) {
     const bulb = LANTERNS[i]
-    let lit: boolean
-    let col = bulb.color
-    let halo = bulb.glowColor
-
-    if (isUrgent) {
-      const fastTick = Math.floor(elapsedMs / 140)
-      lit = (fastTick + i) % 2 === 0
-      col = fastTick % 2 === 0 ? '#ffffff' : '#fde047'
-      halo = fastTick % 2 === 0 ? 'rgba(254, 240, 138, 0.65)' : 'rgba(236, 72, 153, 0.55)'
-    } else {
-      lit = Math.sin(t * 2.1 + bulb.phase) > -0.3
-    }
+    const lit = Math.sin(t * 2.1 + bulb.phase) > -0.3
 
     if (lit) {
-      const haloSize = isUrgent ? 5 : snapshot.ambientLightBrightness > 0.7 ? 4 : 3
+      const haloSize = snapshot.ambientLightBrightness > 0.7 ? 4 : 3
       const offset = Math.floor((haloSize - 2) / 2)
-      ctx.fillStyle = halo
+      ctx.fillStyle = bulb.glowColor
       ctx.fillRect(bulb.x - offset, bulb.y - offset, haloSize, haloSize)
-      ctx.fillStyle = col
+      ctx.fillStyle = bulb.color
       ctx.fillRect(bulb.x, bulb.y, 2, 3)
       ctx.fillStyle = '#ffffff'
       ctx.fillRect(bulb.x, bulb.y + 1, 1, 1)
@@ -520,6 +503,9 @@ export const springTheme: ThemePack = {
     ctx.clearRect(0, 0, PIXEL_WIDTH, PIXEL_HEIGHT)
 
     drawGrassGround(ctx)
+    if (snapshot.lightMode === 'urgent-blink') {
+      drawScheduleFireworks(ctx, elapsedMs)
+    }
 
     // Left Bunny
     const bunnyHop = Math.floor(elapsedMs / 750) % 4 === 0

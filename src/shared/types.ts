@@ -1,13 +1,19 @@
 export type ThemeId = 'xmas' | 'spring'
 export type ThemePreference = 'auto' | ThemeId
 
+export type ScheduleLabel = 'work' | 'meeting' | 'personal' | 'important'
+
 export interface ScheduleItem {
   id: string
   title: string
   /** ISO-8601 timestamp */
   dueAt: string
-  /** Minutes before dueAt when tree lights enter urgent blinking mode */
+  /** Minutes before dueAt when schedule alert triggers */
   alertMinutesBefore: number
+  /** ISO-8601 timestamp when the schedule was created */
+  createdAt?: string
+  /** Optional category label badge */
+  label?: ScheduleLabel
   acknowledged?: boolean
 }
 
@@ -102,6 +108,8 @@ export interface TinyTreeBridge {
   setIgnoreMouseEvents: (ignore: boolean) => void
   moveOverlayBy: (dx: number, dy: number) => void
   resetOverlayPosition: () => void
+  hideOverlay: () => void
+  moveToNextDisplay: () => void
   onToggleSchedules: (callback: () => void) => () => void
   onToggleMailbox: (callback: () => void) => () => void
   getSchedules: () => Promise<ScheduleItem[]>

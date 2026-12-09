@@ -19,6 +19,7 @@ import {
   STAR_SPRITE_A,
   STAR_SPRITE_B
 } from '../pixelArt/sprites'
+import { drawScheduleFireworks } from './fireworks'
 import { drawSharedMailbox } from './mailboxRenderer'
 import {
   PIXEL_HEIGHT,
@@ -206,36 +207,18 @@ function drawLights(
   elapsedMs: number
 ): void {
   if (snapshot.lightMode === 'off') return
-  const isUrgent = snapshot.lightMode === 'urgent-blink'
   const t = elapsedMs / 1000
-
-  if (isUrgent) {
-    const pulse = Math.sin(t * 14) > 0
-    ctx.fillStyle = pulse ? 'rgba(251, 191, 36, 0.22)' : 'rgba(239, 68, 68, 0.2)'
-    ctx.fillRect(58, 28, 45, 72)
-  }
 
   for (let i = 0; i < BULBS.length; i++) {
     const bulb = BULBS[i]
-    let lit: boolean
-    let brightColor = bulb.color
-    let haloColor = bulb.glowColor
-
-    if (isUrgent) {
-      const fastTick = Math.floor(elapsedMs / 140)
-      lit = (fastTick + i) % 2 === 0
-      brightColor = fastTick % 2 === 0 ? '#fffbeb' : '#fde047'
-      haloColor = fastTick % 2 === 0 ? 'rgba(254, 240, 138, 0.65)' : 'rgba(239, 68, 68, 0.55)'
-    } else {
-      lit = Math.sin(t * 2.4 + bulb.phase) > -0.25
-    }
+    const lit = Math.sin(t * 2.4 + bulb.phase) > -0.25
 
     if (lit) {
-      const haloSize = isUrgent ? 5 : snapshot.ambientLightBrightness > 0.7 ? 4 : 3
+      const haloSize = snapshot.ambientLightBrightness > 0.7 ? 4 : 3
       const offset = Math.floor((haloSize - 2) / 2)
-      ctx.fillStyle = haloColor
+      ctx.fillStyle = bulb.glowColor
       ctx.fillRect(bulb.x - offset, bulb.y - offset, haloSize, haloSize)
-      ctx.fillStyle = brightColor
+      ctx.fillStyle = bulb.color
       ctx.fillRect(bulb.x, bulb.y, 2, 2)
       ctx.fillStyle = '#ffffff'
       ctx.fillRect(bulb.x, bulb.y, 1, 1)
@@ -411,6 +394,9 @@ export const xmasTheme: ThemePack = {
     ctx.clearRect(0, 0, PIXEL_WIDTH, PIXEL_HEIGHT)
 
     drawSnowGround(ctx)
+    if (snapshot.lightMode === 'urgent-blink') {
+      drawScheduleFireworks(ctx, elapsedMs)
+    }
     drawSprite(ctx, Math.floor(elapsedMs / 650) % 5 === 0 ? SNOWMAN_WAVE : SNOWMAN_IDLE, PALETTE, 8, 96)
     drawSharedMailbox(ctx, unreadLetterCount, hoverZone === 'mailbox', elapsedMs, 'snow')
     drawTree(ctx, snapshot.decorationProgress, elapsedMs)

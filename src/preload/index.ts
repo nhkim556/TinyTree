@@ -11,6 +11,12 @@ const bridge: TinyTreeBridge = {
   resetOverlayPosition: () => {
     ipcRenderer.send('overlay:reset-position')
   },
+  hideOverlay: () => {
+    ipcRenderer.send('overlay:hide')
+  },
+  moveToNextDisplay: () => {
+    ipcRenderer.send('overlay:next-display')
+  },
   onToggleSchedules: (callback: () => void) => {
     const listener = (): void => callback()
     ipcRenderer.on('overlay:toggle-schedules', listener)

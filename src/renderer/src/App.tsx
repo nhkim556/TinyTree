@@ -9,7 +9,7 @@ import {
 import { evaluateScene, formatScheduleCountdown, resolveThemeId } from '@shared/timeEngine'
 import type { ScheduleItem, ThemePreference } from '@shared/types'
 import { MailboxPopover } from './components/MailboxPopover'
-import { SchedulePopover } from './components/SchedulePopover'
+import { getScheduleLabelMeta, SchedulePopover } from './components/SchedulePopover'
 import { useMailbox } from './hooks/useMailbox'
 import {
   createWeatherParticles,
@@ -64,6 +64,8 @@ export function App() {
   const startMsRef = useRef<number | null>(null)
   const ignoreMouseRef = useRef<boolean | null>(null)
   const dragOriginRef = useRef<{ x: number; y: number } | null>(null)
+  const hideTimerRef = useRef<number | null>(null)
+  const controlsHoveredRef = useRef(false)
 
   const [realNow, setRealNow] = useState<Date>(() => new Date())
   const [simulatedMinutes, setSimulatedMinutes] = useState<number | null>(null)
@@ -72,6 +74,7 @@ export function App() {
   const [activePanel, setActivePanel] = useState<ActivePanel>('none')
   const [hoverZone, setHoverZone] = useState<HoverZone>('none')
   const [sceneHovered, setSceneHovered] = useState(false)
+  const [controlsHovered, setControlsHovered] = useState(false)
 
   const mailbox = useMailbox()
   const isElectron = Boolean(window.tinytree)
@@ -242,6 +245,29 @@ export function App() {
     return () => window.cancelAnimationFrame(rafId)
   }, [hoverZone, mailbox.unreadCount, snapshot, themePack])
 
+  const cancelHideTimer = useCallback(() => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current)
+      hideTimerRef.current = null
+    }
+  }, [])
+
+  const scheduleHideControls = useCallback(() => {
+    cancelHideTimer()
+    hideTimerRef.current = window.setTimeout(() => {
+      hideTimerRef.current = null
+      if (controlsHoveredRef.current || dragOriginRef.current) return
+      setSceneHovered(false)
+      if (activePanel === 'none') {
+        setClickThrough(true)
+      }
+    }, 500)
+  }, [activePanel, cancelHideTimer, setClickThrough])
+
+  useEffect(() => {
+    return () => cancelHideTimer()
+  }, [cancelHideTimer])
+
   const handleCanvasMouseMove = (e: ReactMouseEvent<HTMLCanvasElement>): void => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -252,20 +278,26 @@ export function App() {
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     const opaque = ctx ? isOpaquePixel(ctx, px, py) : false
     const zone = themePack.getHoverZone(px, py, snapshot.santaPresent)
+    // Treat the narrow band just beneath the snow mound as a bridge to floating controls
+    const inControlsBridge = (sceneHovered || controlsHovered) && py >= 106 && px >= 12 && px <= 148
 
     setHoverZone(opaque ? zone : 'none')
-    setSceneHovered(opaque)
 
-    if (activePanel === 'none' && !dragOriginRef.current) {
-      setClickThrough(!opaque)
+    if (opaque || inControlsBridge) {
+      cancelHideTimer()
+      setSceneHovered(true)
+      if (!dragOriginRef.current) {
+        setClickThrough(false)
+      }
+    } else if (activePanel === 'none' && !dragOriginRef.current && !controlsHoveredRef.current) {
+      scheduleHideControls()
     }
   }
 
   const handleCanvasMouseLeave = (): void => {
     setHoverZone('none')
-    setSceneHovered(false)
     if (activePanel === 'none' && !dragOriginRef.current) {
-      setClickThrough(true)
+      scheduleHideControls()
     }
   }
 
@@ -304,9 +336,10 @@ export function App() {
 
   const hoverBubble = useMemo(() => {
     if (urgentItem) {
+      const lbl = getScheduleLabelMeta(urgentItem.label).text
       return {
         kind: 'urgent' as const,
-        text: `⏰ ${urgentItem.title} · ${formatScheduleCountdown(effectiveNow, urgentItem.dueAt)}`,
+        text: `⏰ [${lbl}] ${urgentItem.title} · ${formatScheduleCountdown(effectiveNow, urgentItem.dueAt)}`,
         actionId: urgentItem.id
       }
     }
@@ -453,6 +486,7 @@ export function App() {
         <div
           className={`scene-stage ${
             sceneHovered ||
+            controlsHovered ||
             activePanel !== 'none' ||
             Boolean(urgentItem) ||
             mailbox.unreadCount > 0
@@ -470,7 +504,17 @@ export function App() {
                   setActivePanel('mailbox')
                 }
               }}
-              onMouseEnter={() => setClickThrough(false)}
+              onMouseEnter={() => {
+                cancelHideTimer()
+                controlsHoveredRef.current = true
+                setControlsHovered(true)
+                setClickThrough(false)
+              }}
+              onMouseLeave={() => {
+                controlsHoveredRef.current = false
+                setControlsHovered(false)
+                scheduleHideControls()
+              }}
               role={
                 hoverBubble.kind === 'urgent' || hoverBubble.kind === 'mail'
                   ? 'button'
@@ -499,17 +543,37 @@ export function App() {
 
           <div
             className="floating-controls"
-            onMouseEnter={() => setClickThrough(false)}
+            onMouseEnter={() => {
+              cancelHideTimer()
+              controlsHoveredRef.current = true
+              setControlsHovered(true)
+              setClickThrough(false)
+            }}
+            onMouseLeave={() => {
+              controlsHoveredRef.current = false
+              setControlsHovered(false)
+              scheduleHideControls()
+            }}
           >
             {isElectron && (
-              <button
-                type="button"
-                className="ctrl-pill drag-handle"
-                onMouseDown={handleDragStart}
-                title="드래그하여 위치 이동"
-              >
-                ⋮⋮
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="ctrl-pill drag-handle"
+                  onMouseDown={handleDragStart}
+                  title="드래그하여 위치 이동"
+                >
+                  ⋮⋮
+                </button>
+                <button
+                  type="button"
+                  className="ctrl-pill"
+                  onClick={() => window.tinytree?.moveToNextDisplay()}
+                  title="다음 모니터로 이동 (듀얼 모니터)"
+                >
+                  🖥
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -549,6 +613,16 @@ export function App() {
             >
               ⏱ {snapshot.clockLabel}
             </button>
+            {isElectron && (
+              <button
+                type="button"
+                className="ctrl-pill"
+                onClick={() => window.tinytree?.hideOverlay()}
+                title="트리 숨기기 (Ctrl+Shift+T 또는 트레이에서 다시 열기)"
+              >
+                🙈
+              </button>
+            )}
           </div>
         </div>
       </div>

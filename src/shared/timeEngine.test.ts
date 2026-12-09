@@ -41,38 +41,62 @@ describe('TinyTree timeEngine', () => {
     expect(isSantaPresent(localDate(17, 15))).toBe(false)
   })
 
-  it('switches lights to urgent-blink when a schedule is imminent and sorts by soonest', () => {
-    const soon = localDate(15, 0)
-    const later = localDate(15, 4)
+  it('triggers schedule fireworks at alert time, stops on acknowledge, and auto-dismisses after 1 minute', () => {
+    const due = localDate(15, 0)
     const schedules: ScheduleItem[] = [
       {
         id: 'later',
         title: '팀 미팅',
-        dueAt: later.toISOString(),
-        alertMinutesBefore: 15
+        dueAt: localDate(15, 5).toISOString(),
+        alertMinutesBefore: 15,
+        createdAt: localDate(14, 0).toISOString()
       },
       {
         id: 'soon',
         title: '디자인 리뷰',
-        dueAt: soon.toISOString(),
-        alertMinutesBefore: 10
+        dueAt: due.toISOString(),
+        alertMinutesBefore: 10,
+        createdAt: localDate(14, 0).toISOString()
       }
     ]
 
-    const early = evaluateScene(localDate(14, 40), schedules)
+    // Before 14:50 -> not active
+    const early = evaluateScene(localDate(14, 49), schedules)
     expect(early.lightMode).toBe('ambient-twinkle')
     expect(early.imminentSchedules).toHaveLength(0)
 
-    const imminent = evaluateScene(localDate(14, 52), schedules)
+    // At 14:50:30 -> both triggered (14:50 + 30s < 1 min), sorted by soonest dueAt
+    const activeTime = new Date(2026, 11, 24, 14, 50, 30, 0)
+    const imminent = evaluateScene(activeTime, schedules)
     expect(imminent.lightMode).toBe('urgent-blink')
     expect(imminent.imminentSchedules.map((s) => s.id)).toEqual(['soon', 'later'])
-    expect(formatScheduleCountdown(localDate(14, 52), soon.toISOString())).toBe('8분 전')
+    expect(formatScheduleCountdown(activeTime, due.toISOString())).toBe('10분 전')
 
+    // After 1 minute without acknowledgement (14:51:00) -> auto-dismissed!
+    const afterOneMinute = localDate(14, 51)
+    const autoOff = evaluateScene(afterOneMinute, schedules)
+    expect(autoOff.lightMode).toBe('ambient-twinkle')
+    expect(autoOff.imminentSchedules).toHaveLength(0)
+
+    // Manual acknowledgement stops immediately
     const acknowledged = evaluateScene(
-      localDate(14, 52),
+      activeTime,
       schedules.map((s) => ({ ...s, acknowledged: true }))
     )
     expect(acknowledged.lightMode).toBe('ambient-twinkle')
+
+    // Quick test created already inside its alert window fires immediately for 1 minute
+    const quick: ScheduleItem = {
+      id: 'quick',
+      title: '테스트',
+      dueAt: localDate(14, 55).toISOString(),
+      alertMinutesBefore: 10,
+      createdAt: localDate(14, 50).toISOString()
+    }
+    expect(evaluateScene(new Date(2026, 11, 24, 14, 50, 45, 0), [quick]).lightMode).toBe(
+      'urgent-blink'
+    )
+    expect(evaluateScene(localDate(14, 51), [quick]).lightMode).toBe('ambient-twinkle')
   })
 
   it('increases snow and candle glow during evening and night', () => {

@@ -1,4 +1,14 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, Tray } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeImage,
+  screen,
+  Tray,
+  type MenuItemConstructorOptions
+} from 'electron'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import type { Letter, MailboxProfile, ScheduleItem } from '@shared/types'
@@ -14,7 +24,8 @@ let alwaysOnTopEnabled = true
 let keepOnTopTimer: NodeJS.Timeout | null = null
 
 const OVERLAY_WIDTH = 400
-const OVERLAY_HEIGHT = 620
+const OVERLAY_HEIGHT = 640
+const TOGGLE_SHORTCUT = 'CommandOrControl+Shift+T'
 
 function getPosFilePath(): string {
   return join(app.getPath('userData'), 'window-pos.json')
@@ -83,11 +94,48 @@ function savePosition(x: number, y: number): void {
 
 function reinforceAlwaysOnTop(win: BrowserWindow, moveToFront = false): void {
   if (win.isDestroyed() || !alwaysOnTopEnabled) return
-  // 'screen-saver' level is required on Windows 10/11 to stay above maximized Chrome/Electron/IDE windows
   win.setAlwaysOnTop(true, 'screen-saver', 1)
   if (moveToFront && win.isVisible()) {
     win.moveTop()
   }
+}
+
+function bringToFront(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (!mainWindow.isVisible()) mainWindow.show()
+  reinforceAlwaysOnTop(mainWindow, true)
+}
+
+function toggleVisibility(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.isVisible()) {
+    mainWindow.hide()
+  } else {
+    bringToFront()
+  }
+}
+
+function moveToDisplay(display: Electron.Display): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  const { x, y } = getCornerPositionForDisplay(display)
+  mainWindow.setPosition(x, y)
+  savePosition(x, y)
+  bringToFront()
+}
+
+function moveToNextDisplay(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  const displays = screen.getAllDisplays()
+  if (displays.length === 0) return
+  if (displays.length === 1) {
+    moveToDisplay(displays[0])
+    return
+  }
+  const bounds = mainWindow.getBounds()
+  const current = screen.getDisplayMatching(bounds)
+  const currentIdx = displays.findIndex((d) => d.id === current.id)
+  const next = displays[(currentIdx + 1) % displays.length]
+  moveToDisplay(next)
 }
 
 function createOverlayWindow(): BrowserWindow {
@@ -135,7 +183,6 @@ function createOverlayWindow(): BrowserWindow {
     void win.loadFile(join(__dirname, '../renderer/index.html'))
   }
 
-  // Periodically reinforce topmost z-order on Windows without stealing keyboard focus
   if (keepOnTopTimer) clearInterval(keepOnTopTimer)
   keepOnTopTimer = setInterval(() => {
     if (!win.isDestroyed() && win.isVisible() && alwaysOnTopEnabled) {
@@ -147,18 +194,13 @@ function createOverlayWindow(): BrowserWindow {
   return win
 }
 
-function bringToFront(): void {
-  if (!mainWindow || mainWindow.isDestroyed()) return
-  if (!mainWindow.isVisible()) mainWindow.show()
-  reinforceAlwaysOnTop(mainWindow, true)
-}
-
-function rebuildTrayMenu(): void {
-  if (!tray) return
-  const menu = Menu.buildFromTemplate([
+function buildMonitorSubmenu(): MenuItemConstructorOptions[] {
+  const primaryId = screen.getPrimaryDisplay().id
+  const displays = screen.getAllDisplays()
+  const items: MenuItemConstructorOptions[] = [
     {
-      label: '맨 앞으로 가져오기',
-      click: () => bringToFront()
+      label: '다음 모니터로 이동',
+      click: () => moveToNextDisplay()
     },
     {
       label: '현재 마우스 모니터로 이동',
@@ -169,6 +211,36 @@ function rebuildTrayMenu(): void {
         savePosition(x, y)
         bringToFront()
       }
+    },
+    { type: 'separator' }
+  ]
+
+  displays.forEach((d, idx) => {
+    const tag = d.id === primaryId ? ' (기본)' : ''
+    items.push({
+      label: `모니터 ${idx + 1}${tag} (${d.size.width}×${d.size.height})`,
+      click: () => moveToDisplay(d)
+    })
+  })
+
+  return items
+}
+
+function rebuildTrayMenu(): void {
+  if (!tray) return
+  const shortcutLabel = process.platform === 'darwin' ? '⌘⇧T' : 'Ctrl+Shift+T'
+  const menu = Menu.buildFromTemplate([
+    {
+      label: `트리 보이기/숨기기 (${shortcutLabel})`,
+      click: () => toggleVisibility()
+    },
+    {
+      label: '맨 앞으로 가져오기',
+      click: () => bringToFront()
+    },
+    {
+      label: '모니터 이동',
+      submenu: buildMonitorSubmenu()
     },
     { type: 'separator' },
     {
@@ -201,27 +273,6 @@ function rebuildTrayMenu(): void {
         }
       }
     },
-    {
-      label: 'TinyTree 보이기/숨기기',
-      click: () => {
-        if (!mainWindow || mainWindow.isDestroyed()) return
-        if (mainWindow.isVisible()) {
-          mainWindow.hide()
-        } else {
-          bringToFront()
-        }
-      }
-    },
-    {
-      label: '위치 초기화 (기본 모니터 우하단)',
-      click: () => {
-        if (!mainWindow || mainWindow.isDestroyed()) return
-        const { x, y } = getCornerPositionForDisplay(screen.getPrimaryDisplay())
-        mainWindow.setPosition(x, y)
-        savePosition(x, y)
-        bringToFront()
-      }
-    },
     { type: 'separator' },
     {
       label: '종료',
@@ -236,9 +287,12 @@ function rebuildTrayMenu(): void {
 function createTray(): void {
   const icon = nativeImage.createFromDataURL(TRAY_ICON_DATA_URL).resize({ width: 18, height: 18 })
   tray = new Tray(icon)
-  tray.setToolTip('TinyTree')
+  tray.setToolTip('TinyTree (Ctrl+Shift+T로 숨기기/보이기)')
   tray.on('click', () => bringToFront())
   rebuildTrayMenu()
+
+  screen.on('display-added', () => rebuildTrayMenu())
+  screen.on('display-removed', () => rebuildTrayMenu())
 }
 
 function registerIpc(): void {
@@ -263,6 +317,15 @@ function registerIpc(): void {
     savePosition(x, y)
   })
 
+  ipcMain.on('overlay:hide', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    mainWindow.hide()
+  })
+
+  ipcMain.on('overlay:next-display', () => {
+    moveToNextDisplay()
+  })
+
   ipcMain.handle('schedules:get', () => {
     return scheduleStore?.read() ?? []
   })
@@ -284,7 +347,6 @@ function registerIpc(): void {
   })
 }
 
-// Prevent duplicate instances; launching again brings existing TinyTree to front
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
   app.quit()
@@ -310,12 +372,22 @@ if (!gotLock) {
     }
 
     try {
+      globalShortcut.register(TOGGLE_SHORTCUT, () => toggleVisibility())
+    } catch {
+      // Shortcut may already be claimed by another app
+    }
+
+    try {
       createTray()
     } catch {
       // Tray may not be available in minimal headless environments
     }
   })
 }
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll()
+})
 
 app.on('window-all-closed', () => {
   if (keepOnTopTimer) clearInterval(keepOnTopTimer)
