@@ -6,7 +6,7 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent
 } from 'react'
-import { evaluateScene, formatScheduleCountdown, resolveThemeId } from '@shared/timeEngine'
+import { evaluateScene, formatClock, formatScheduleCountdown, resolveThemeId } from '@shared/timeEngine'
 import type { ScheduleItem, ThemePreference } from '@shared/types'
 import { MailboxPopover } from './components/MailboxPopover'
 import { getScheduleLabelMeta, SchedulePopover } from './components/SchedulePopover'
@@ -20,21 +20,13 @@ import {
   PIXEL_SCALE,
   PIXEL_WIDTH,
   stepWeatherState,
-  THEME_LIST,
   type HoverZone
 } from './themes'
 
 const LOCAL_SCHEDULES_KEY = 'tinytree:schedules'
 const LOCAL_THEME_KEY = 'tinytree:theme'
 
-type ActivePanel = 'none' | 'schedules' | 'mailbox' | 'time'
-
-function makeDateAtMinutes(base: Date, minutes: number | null): Date {
-  if (minutes === null) return base
-  const d = new Date(base)
-  d.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0)
-  return d
-}
+type ActivePanel = 'none' | 'schedules' | 'mailbox'
 
 function loadLocalSchedules(): ScheduleItem[] {
   try {
@@ -67,19 +59,20 @@ export function App() {
   const hideTimerRef = useRef<number | null>(null)
   const controlsHoveredRef = useRef(false)
 
-  const [realNow, setRealNow] = useState<Date>(() => new Date())
-  const [simulatedMinutes, setSimulatedMinutes] = useState<number | null>(null)
+  const [now, setNow] = useState<Date>(() => new Date())
   const [themePref, setThemePref] = useState<ThemePreference>(() => loadThemePreference())
   const [schedules, setSchedules] = useState<ScheduleItem[]>([])
   const [activePanel, setActivePanel] = useState<ActivePanel>('none')
   const [hoverZone, setHoverZone] = useState<HoverZone>('none')
   const [sceneHovered, setSceneHovered] = useState(false)
   const [controlsHovered, setControlsHovered] = useState(false)
+  const [isCollapsed, setIsCollapsed] = useState(false)
 
   const mailbox = useMailbox()
   const isElectron = Boolean(window.tinytree)
 
   const togglePanel = useCallback((panel: Exclude<ActivePanel, 'none'>) => {
+    setIsCollapsed(false)
     setActivePanel((prev) => (prev === panel ? 'none' : panel))
   }, [])
 
@@ -93,9 +86,8 @@ export function App() {
   }, [])
 
   const cycleTheme = useCallback(() => {
-    const order: ThemePreference[] = ['auto', 'xmas', 'spring']
-    const nextIdx = (order.indexOf(themePref) + 1) % order.length
-    updateThemePref(order[nextIdx])
+    const next: ThemePreference = themePref === 'spring' ? 'xmas' : 'spring'
+    updateThemePref(next)
   }, [themePref, updateThemePref])
 
   // Hydrate schedules from Electron JSON store or browser localStorage
@@ -120,54 +112,44 @@ export function App() {
     if (!window.tinytree) return
     const offSchedules = window.tinytree.onToggleSchedules(() => togglePanel('schedules'))
     const offMailbox = window.tinytree.onToggleMailbox(() => togglePanel('mailbox'))
+    const offExpand = window.tinytree.onExpandOverlay(() => setIsCollapsed(false))
     return () => {
       offSchedules()
       offMailbox()
+      offExpand()
     }
   }, [togglePanel])
 
   // Tick live clock once per second
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setRealNow(new Date())
+      setNow(new Date())
     }, 1000)
     return () => window.clearInterval(timer)
   }, [])
 
-  const effectiveNow = useMemo(
-    () => makeDateAtMinutes(realNow, simulatedMinutes),
-    [realNow, simulatedMinutes]
-  )
-
-  const activeThemeId = useMemo(
-    () => resolveThemeId(themePref, effectiveNow),
-    [effectiveNow, themePref]
-  )
-
+  const activeThemeId = useMemo(() => resolveThemeId(themePref, now), [now, themePref])
   const themePack = useMemo(() => getThemePack(activeThemeId), [activeThemeId])
-
-  const snapshot = useMemo(
-    () => evaluateScene(effectiveNow, schedules),
-    [effectiveNow, schedules]
-  )
+  const snapshot = useMemo(() => evaluateScene(now, schedules), [now, schedules])
 
   const imminentIds = useMemo(
     () => new Set(snapshot.imminentSchedules.map((s) => s.id)),
     [snapshot.imminentSchedules]
   )
 
-  const timePresets = useMemo(
-    () => [
-      { label: '실시간', minutes: null },
-      { label: '09:00', minutes: 9 * 60 },
-      { label: themePack.labels.preset11Label, minutes: 11 * 60 + 4 },
-      { label: '13:30', minutes: 13 * 60 + 30 },
-      { label: themePack.labels.preset17Label, minutes: 17 * 60 + 4 },
-      { label: '18:00 ✨', minutes: 18 * 60 },
-      { label: themePack.labels.preset22Label, minutes: 22 * 60 }
-    ],
-    [themePack]
-  )
+  // Next upcoming (unacknowledged, not yet passed) schedule to preview above Rudolph
+  const nextUpcomingSchedule = useMemo(() => {
+    const nowMs = now.getTime()
+    return (
+      schedules
+        .filter((item) => {
+          if (item.acknowledged) return false
+          const dueMs = new Date(item.dueAt).getTime()
+          return !Number.isNaN(dueMs) && dueMs >= nowMs - 60_000
+        })
+        .sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime())[0] ?? null
+    )
+  }, [now, schedules])
 
   const persistSchedules = useCallback((next: ScheduleItem[]) => {
     setSchedules(next)
@@ -217,6 +199,7 @@ export function App() {
 
   // Animation loop delegated cleanly to the active ThemePack
   useEffect(() => {
+    if (isCollapsed) return
     let rafId = 0
     if (startMsRef.current === null) {
       startMsRef.current = performance.now()
@@ -243,7 +226,7 @@ export function App() {
 
     rafId = window.requestAnimationFrame(loop)
     return () => window.cancelAnimationFrame(rafId)
-  }, [hoverZone, mailbox.unreadCount, snapshot, themePack])
+  }, [hoverZone, isCollapsed, mailbox.unreadCount, snapshot, themePack])
 
   const cancelHideTimer = useCallback(() => {
     if (hideTimerRef.current !== null) {
@@ -268,6 +251,19 @@ export function App() {
     return () => cancelHideTimer()
   }, [cancelHideTimer])
 
+  const enterInteractiveUi = useCallback(() => {
+    cancelHideTimer()
+    controlsHoveredRef.current = true
+    setControlsHovered(true)
+    setClickThrough(false)
+  }, [cancelHideTimer, setClickThrough])
+
+  const leaveInteractiveUi = useCallback(() => {
+    controlsHoveredRef.current = false
+    setControlsHovered(false)
+    scheduleHideControls()
+  }, [scheduleHideControls])
+
   const handleCanvasMouseMove = (e: ReactMouseEvent<HTMLCanvasElement>): void => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -278,7 +274,6 @@ export function App() {
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     const opaque = ctx ? isOpaquePixel(ctx, px, py) : false
     const zone = themePack.getHoverZone(px, py, snapshot.santaPresent)
-    // Treat the narrow band just beneath the snow mound as a bridge to floating controls
     const inControlsBridge = (sceneHovered || controlsHovered) && py >= 106 && px >= 12 && px <= 148
 
     setHoverZone(opaque ? zone : 'none')
@@ -339,14 +334,8 @@ export function App() {
       const lbl = getScheduleLabelMeta(urgentItem.label).text
       return {
         kind: 'urgent' as const,
-        text: `⏰ [${lbl}] ${urgentItem.title} · ${formatScheduleCountdown(effectiveNow, urgentItem.dueAt)}`,
+        text: `🎆 [${lbl}] ${urgentItem.title} · ${formatScheduleCountdown(now, urgentItem.dueAt)}`,
         actionId: urgentItem.id
-      }
-    }
-    if (mailbox.unreadCount > 0 && activePanel !== 'mailbox') {
-      return {
-        kind: 'mail' as const,
-        text: `📮 새 편지 ${mailbox.unreadCount}통 도착! 클릭해서 읽기`
       }
     }
     if (snapshot.santaPresent) {
@@ -380,10 +369,8 @@ export function App() {
     }
     return null
   }, [
-    activePanel,
-    effectiveNow,
     hoverZone,
-    mailbox.unreadCount,
+    now,
     snapshot.decorationProgress,
     snapshot.elvesWorking,
     snapshot.santaPresent,
@@ -393,6 +380,42 @@ export function App() {
 
   const isCanvasClickable =
     hoverZone === 'mailbox' || hoverZone === 'props' || hoverZone === 'tree'
+
+  if (isCollapsed) {
+    const reopenLabel = urgentItem
+      ? '🎆 열기'
+      : mailbox.unreadCount > 0
+        ? `📮 열기 (${mailbox.unreadCount})`
+        : `${themePack.icon} 열기`
+
+    return (
+      <main className={`overlay-root ${isElectron ? 'electron-mode' : 'web-preview-mode'}`}>
+        <div
+          className="collapsed-dock"
+          onMouseEnter={() => setClickThrough(false)}
+          onMouseLeave={() => setClickThrough(true)}
+        >
+          <button
+            type="button"
+            className={`ctrl-pill reopen-pill ${
+              urgentItem ? 'alerting' : mailbox.unreadCount > 0 ? 'mail-alert' : ''
+            }`}
+            onClick={() => {
+              setIsCollapsed(false)
+              setClickThrough(false)
+            }}
+            title="TinyTree 다시 열기"
+          >
+            {reopenLabel}
+          </button>
+        </div>
+      </main>
+    )
+  }
+
+  const upcomingMeta = nextUpcomingSchedule
+    ? getScheduleLabelMeta(nextUpcomingSchedule.label)
+    : null
 
   return (
     <main
@@ -419,7 +442,7 @@ export function App() {
 
         {activePanel === 'schedules' && (
           <SchedulePopover
-            now={effectiveNow}
+            now={now}
             schedules={schedules}
             imminentIds={imminentIds}
             onAdd={handleAddSchedule}
@@ -427,60 +450,6 @@ export function App() {
             onDelete={handleDeleteSchedule}
             onClose={() => setActivePanel('none')}
           />
-        )}
-
-        {activePanel === 'time' && (
-          <section className="time-sim-panel" aria-label="테마 및 시간 시뮬레이터">
-            <div className="time-sim-header">
-              <span>
-                {themePack.icon} {themePack.name} · {snapshot.clockLabel}
-              </span>
-              <span>진행 {Math.round(snapshot.decorationProgress * 100)}%</span>
-            </div>
-            <div className="preset-row" style={{ marginBottom: 6 }}>
-              <button
-                type="button"
-                className={`mini-btn ${themePref === 'auto' ? 'primary' : ''}`}
-                onClick={() => updateThemePref('auto')}
-              >
-                자동 계절
-              </button>
-              {THEME_LIST.map((pack) => (
-                <button
-                  key={pack.id}
-                  type="button"
-                  className={`mini-btn ${themePref === pack.id ? 'primary' : ''}`}
-                  onClick={() => updateThemePref(pack.id)}
-                >
-                  {pack.icon} {pack.name}
-                </button>
-              ))}
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={23 * 60 + 55}
-              step={5}
-              value={
-                simulatedMinutes ??
-                effectiveNow.getHours() * 60 + effectiveNow.getMinutes()
-              }
-              onChange={(e) => setSimulatedMinutes(Number(e.target.value))}
-              className="time-slider"
-            />
-            <div className="preset-row">
-              {timePresets.map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  className={`mini-btn ${simulatedMinutes === p.minutes ? 'primary' : ''}`}
-                  onClick={() => setSimulatedMinutes(p.minutes)}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          </section>
         )}
 
         <div
@@ -500,31 +469,51 @@ export function App() {
               onClick={() => {
                 if (hoverBubble.kind === 'urgent' && hoverBubble.actionId) {
                   handleAcknowledge(hoverBubble.actionId)
-                } else if (hoverBubble.kind === 'mail') {
-                  setActivePanel('mailbox')
                 }
               }}
-              onMouseEnter={() => {
-                cancelHideTimer()
-                controlsHoveredRef.current = true
-                setControlsHovered(true)
-                setClickThrough(false)
-              }}
-              onMouseLeave={() => {
-                controlsHoveredRef.current = false
-                setControlsHovered(false)
-                scheduleHideControls()
-              }}
-              role={
-                hoverBubble.kind === 'urgent' || hoverBubble.kind === 'mail'
-                  ? 'button'
-                  : undefined
-              }
+              onMouseEnter={enterInteractiveUi}
+              onMouseLeave={leaveInteractiveUi}
+              role={hoverBubble.kind === 'urgent' ? 'button' : undefined}
             >
               <span>{hoverBubble.text}</span>
               {hoverBubble.kind === 'urgent' && <span className="ack-pill">확인</span>}
-              {hoverBubble.kind === 'mail' && <span className="ack-pill">열기</span>}
             </div>
+          )}
+
+          {/* Compact "열기" button perched right above the blinking mailbox envelope */}
+          {mailbox.unreadCount > 0 && activePanel !== 'mailbox' && (
+            <button
+              type="button"
+              className="mailbox-open-btn"
+              onClick={() => setActivePanel('mailbox')}
+              onMouseEnter={enterInteractiveUi}
+              onMouseLeave={leaveInteractiveUi}
+              title={`새 편지 ${mailbox.unreadCount}통 읽기`}
+            >
+              열기
+            </button>
+          )}
+
+          {/* Compact upcoming schedule teaser perched above Rudolph on the right */}
+          {nextUpcomingSchedule && upcomingMeta && activePanel !== 'schedules' && (
+            <button
+              type="button"
+              className="upcoming-pill"
+              style={{ borderColor: upcomingMeta.color }}
+              onClick={() => setActivePanel('schedules')}
+              onMouseEnter={enterInteractiveUi}
+              onMouseLeave={leaveInteractiveUi}
+              title={`${formatClock(new Date(nextUpcomingSchedule.dueAt))} [${upcomingMeta.text}] ${nextUpcomingSchedule.title}`}
+            >
+              <span
+                className="upcoming-dot"
+                style={{ backgroundColor: upcomingMeta.color }}
+              />
+              <span className="upcoming-time">
+                {formatClock(new Date(nextUpcomingSchedule.dueAt))}
+              </span>
+              <span className="upcoming-title">{nextUpcomingSchedule.title}</span>
+            </button>
           )}
 
           <canvas
@@ -543,17 +532,8 @@ export function App() {
 
           <div
             className="floating-controls"
-            onMouseEnter={() => {
-              cancelHideTimer()
-              controlsHoveredRef.current = true
-              setControlsHovered(true)
-              setClickThrough(false)
-            }}
-            onMouseLeave={() => {
-              controlsHoveredRef.current = false
-              setControlsHovered(false)
-              scheduleHideControls()
-            }}
+            onMouseEnter={enterInteractiveUi}
+            onMouseLeave={leaveInteractiveUi}
           >
             {isElectron && (
               <>
@@ -579,9 +559,9 @@ export function App() {
               type="button"
               className="ctrl-pill"
               onClick={cycleTheme}
-              title={`테마 전환 (현재: ${themePref === 'auto' ? '자동' : themePack.name})`}
+              title={`테마 전환 (현재: ${themePack.name})`}
             >
-              {themePack.icon} {themePref === 'auto' ? '자동' : ''}
+              {themePack.icon}
             </button>
             <button
               type="button"
@@ -603,26 +583,25 @@ export function App() {
             >
               📅 {schedules.length > 0 ? schedules.length : ''}
             </button>
+            <span className="ctrl-pill clock-pill" title="현재 시각">
+              {snapshot.clockLabel}
+            </span>
             <button
               type="button"
-              className={`ctrl-pill ${
-                activePanel === 'time' || simulatedMinutes !== null ? 'active' : ''
-              }`}
-              onClick={() => togglePanel('time')}
-              title="테마 & 시간 시뮬레이터"
+              className="ctrl-pill"
+              onClick={() => {
+                cancelHideTimer()
+                controlsHoveredRef.current = false
+                setControlsHovered(false)
+                setSceneHovered(false)
+                setActivePanel('none')
+                setIsCollapsed(true)
+                setClickThrough(true)
+              }}
+              title="트리 접기 (열기 버튼으로 다시 표시 · 완전 숨김은 Ctrl+Shift+T)"
             >
-              ⏱ {snapshot.clockLabel}
+              🙈
             </button>
-            {isElectron && (
-              <button
-                type="button"
-                className="ctrl-pill"
-                onClick={() => window.tinytree?.hideOverlay()}
-                title="트리 숨기기 (Ctrl+Shift+T 또는 트레이에서 다시 열기)"
-              >
-                🙈
-              </button>
-            )}
           </div>
         </div>
       </div>

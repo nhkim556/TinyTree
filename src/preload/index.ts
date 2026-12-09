@@ -31,6 +31,13 @@ const bridge: TinyTreeBridge = {
       ipcRenderer.removeListener('overlay:toggle-mailbox', listener)
     }
   },
+  onExpandOverlay: (callback: () => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('overlay:expand', listener)
+    return () => {
+      ipcRenderer.removeListener('overlay:expand', listener)
+    }
+  },
   getSchedules: (): Promise<ScheduleItem[]> => {
     return ipcRenderer.invoke('schedules:get')
   },

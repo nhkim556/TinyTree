@@ -112,6 +112,7 @@ export interface TinyTreeBridge {
   moveToNextDisplay: () => void
   onToggleSchedules: (callback: () => void) => () => void
   onToggleMailbox: (callback: () => void) => () => void
+  onExpandOverlay: (callback: () => void) => () => void
   getSchedules: () => Promise<ScheduleItem[]>
   saveSchedules: (items: ScheduleItem[]) => Promise<ScheduleItem[]>
   getMailboxState: () => Promise<MailboxState>

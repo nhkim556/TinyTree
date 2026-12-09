@@ -103,6 +103,7 @@ function reinforceAlwaysOnTop(win: BrowserWindow, moveToFront = false): void {
 function bringToFront(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return
   if (!mainWindow.isVisible()) mainWindow.show()
+  mainWindow.webContents.send('overlay:expand')
   reinforceAlwaysOnTop(mainWindow, true)
 }
 

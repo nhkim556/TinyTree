@@ -140,6 +140,26 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.collapsed-dock {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px;
+}
+
+.reopen-pill {
+  padding: 5px 12px;
+  font-size: 12px;
+  opacity: 0.78;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.reopen-pill:hover {
+  opacity: 1;
+  transform: translateY(-1px);
 }
 
 .ctrl-pill:hover,
@@ -625,5 +645,78 @@ body,
   flex-shrink: 0;
   white-space: nowrap;
 }
+
+.clock-pill {
+  cursor: default;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.mailbox-open-btn {
+  position: absolute;
+  left: 44px;
+  bottom: 102px;
+  z-index: 12;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #38bdf8;
+  background: rgba(15, 23, 42, 0.92);
+  color: #e0f2fe;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(56, 189, 248, 0.35);
+}
+
+.mailbox-open-btn:hover {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.upcoming-pill {
+  position: absolute;
+  right: 2px;
+  bottom: 94px;
+  z-index: 11;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 118px;
+  padding: 3px 7px;
+  border-radius: 8px;
+  border: 1.5px solid #475569;
+  background: rgba(15, 23, 42, 0.8);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+}
+
+.upcoming-pill:hover {
+  background: rgba(15, 23, 42, 0.96);
+}
+
+.upcoming-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.upcoming-time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: #cbd5e1;
+  flex-shrink: 0;
+}
+
+.upcoming-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 
 
