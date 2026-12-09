@@ -1,0 +1,7 @@
+minimumReleaseAgeExclude:
+  - electron@45.6.2
+  - vite@8.4.2
+allowBuilds:
+  electron: true
+  esbuild: true
+  electron-winstaller: false
