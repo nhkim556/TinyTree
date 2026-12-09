@@ -112,7 +112,7 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
       let connectedClients = 0
       for (const set of socketsByCode.values()) connectedClients += set.size
       sendJson(res, 200, {
-        service: 'TinyXmas PostOffice',
+        service: 'TinyTree PostOffice',
         ok: true,
         clients: connectedClients,
         letters: letters.length
@@ -123,7 +123,7 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
     if (req.method === 'GET' && pathname === '/api/letters') {
       const code = normalizeMailboxCode(reqUrl.searchParams.get('code') ?? '')
       if (!isValidMailboxCode(code)) {
-        sendJson(res, 400, { error: '유효한 우체통 코드가 필요합니다 (예: XMAS-4K9M)' })
+        sendJson(res, 400, { error: '유효한 우체통 코드가 필요합니다 (예: TREE-4K9M)' })
         return
       }
       const inbox = letters

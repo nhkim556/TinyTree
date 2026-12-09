@@ -5,7 +5,8 @@ import {
   evaluateScene,
   formatScheduleCountdown,
   getSantaVisitProgress,
-  isSantaPresent
+  isSantaPresent,
+  resolveThemeId
 } from './timeEngine'
 import type { ScheduleItem } from './types'
 
@@ -79,5 +80,14 @@ describe('TinyTree timeEngine', () => {
     const night = evaluateScene(localDate(22, 0), [])
     expect(night.snowIntensity).toBeGreaterThan(morning.snowIntensity)
     expect(night.candleGlow).toBeGreaterThan(morning.candleGlow)
+  })
+
+  it('resolves seasonal theme automatically by month or honors explicit override', () => {
+    const april = new Date(2026, 3, 10, 12, 0, 0)
+    const december = new Date(2026, 11, 24, 12, 0, 0)
+    expect(resolveThemeId('auto', april)).toBe('spring')
+    expect(resolveThemeId('auto', december)).toBe('xmas')
+    expect(resolveThemeId('xmas', april)).toBe('xmas')
+    expect(resolveThemeId('spring', december)).toBe('spring')
   })
 })

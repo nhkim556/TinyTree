@@ -5,13 +5,10 @@ import {
   ELF_GREEN_B,
   ELF_RED_A,
   ELF_RED_B,
-  ENVELOPE_SPRITE,
   GIFT_PLUM,
   GIFT_RED,
   GIFT_SKY,
   GIFT_TEAL,
-  MAILBOX_IDLE,
-  MAILBOX_UNREAD,
   PALETTE,
   RUDOLPH_HOP,
   RUDOLPH_IDLE,
@@ -21,76 +18,16 @@ import {
   SNOWMAN_WAVE,
   STAR_SPRITE_A,
   STAR_SPRITE_B
-} from './sprites'
-
-export const PIXEL_WIDTH = 160
-export const PIXEL_HEIGHT = 124
-export const PIXEL_SCALE = 2
-
-export type HoverZone =
-  | 'none'
-  | 'tree'
-  | 'gifts'
-  | 'mailbox'
-  | 'santa'
-  | 'rudolph'
-  | 'snowman'
-  | 'elf'
-
-interface Snowflake {
-  x: number
-  y: number
-  speed: number
-  phase: number
-  size: 1 | 2
-}
-
-export interface SnowWeatherState {
-  snowing: boolean
-  alpha: number
-  nextToggleMs: number
-  lastFrameMs: number
-}
-
-export function createSnowWeather(randomFn: () => number = Math.random): SnowWeatherState {
-  const initialSnowing = randomFn() > 0.25
-  const durationMs = initialSnowing
-    ? 10_000 + randomFn() * 12_000
-    : 6_000 + randomFn() * 8_000
-  return {
-    snowing: initialSnowing,
-    alpha: initialSnowing ? 1 : 0,
-    nextToggleMs: durationMs,
-    lastFrameMs: 0
-  }
-}
-
-export function stepSnowWeather(
-  weather: SnowWeatherState,
-  elapsedMs: number,
-  randomFn: () => number = Math.random
-): number {
-  const dt = Math.max(0, Math.min(100, elapsedMs - weather.lastFrameMs))
-  weather.lastFrameMs = elapsedMs
-
-  if (elapsedMs >= weather.nextToggleMs) {
-    weather.snowing = !weather.snowing
-    const durationMs = weather.snowing
-      ? 10_000 + randomFn() * 14_000
-      : 6_000 + randomFn() * 10_000
-    weather.nextToggleMs = elapsedMs + durationMs
-  }
-
-  const target = weather.snowing ? 1 : 0
-  const rate = dt / 1800
-  if (weather.alpha < target) {
-    weather.alpha = Math.min(1, weather.alpha + rate)
-  } else if (weather.alpha > target) {
-    weather.alpha = Math.max(0, weather.alpha - rate)
-  }
-
-  return weather.alpha
-}
+} from '../pixelArt/sprites'
+import { drawSharedMailbox } from './mailboxRenderer'
+import {
+  PIXEL_HEIGHT,
+  PIXEL_WIDTH,
+  type HoverZone,
+  type ThemePack,
+  type ThemeRenderArgs,
+  type WeatherParticle
+} from './types'
 
 interface OrnamentSpec {
   x: number
@@ -147,24 +84,7 @@ const BULBS: readonly BulbSpec[] = [
   { x: 83, y: 34, color: '#fde047', glowColor: 'rgba(253, 224, 71, 0.35)', phase: 2.0 }
 ]
 
-const MAX_SNOWFLAKES = 48
-
-export function createSnowflakes(): Snowflake[] {
-  const flakes: Snowflake[] = []
-  for (let i = 0; i < MAX_SNOWFLAKES; i++) {
-    flakes.push({
-      x: (i * 37) % PIXEL_WIDTH,
-      y: (i * 29) % PIXEL_HEIGHT,
-      speed: 0.16 + ((i * 13) % 10) * 0.025,
-      phase: i * 0.7,
-      size: i % 5 === 0 ? 2 : 1
-    })
-  }
-  return flakes
-}
-
 function drawSnowGround(ctx: CanvasRenderingContext2D): void {
-  // Soft rounded floating snow bank at bottom of overlay
   const rows: Array<[number, number, number, string]> = [
     [108, 18, 142, '#f8fafc'],
     [109, 12, 148, '#f8fafc'],
@@ -182,15 +102,12 @@ function drawSnowGround(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = color
     ctx.fillRect(x1, y, x2 - x1, 1)
   }
-  // Subtle dark pixel outline under snow mound for crisp visibility on light wallpapers
   ctx.fillStyle = 'rgba(26, 28, 44, 0.35)'
   ctx.fillRect(28, 119, 104, 1)
 }
 
 function drawTree(ctx: CanvasRenderingContext2D, progress: number, elapsedMs: number): void {
   const cx = 80
-
-  // Wooden trunk
   ctx.fillStyle = '#451a03'
   ctx.fillRect(cx - 5, 98, 10, 14)
   ctx.fillStyle = '#78350f'
@@ -198,7 +115,6 @@ function drawTree(ctx: CanvasRenderingContext2D, progress: number, elapsedMs: nu
   ctx.fillStyle = '#92400e'
   ctx.fillRect(cx - 2, 99, 3, 11)
 
-  // 4 layered evergreen tiers (bottom to top)
   const tiers = [
     { topY: 74, height: 26, halfBase: 27 },
     { topY: 56, height: 23, halfBase: 22 },
@@ -214,27 +130,18 @@ function drawTree(ctx: CanvasRenderingContext2D, progress: number, elapsedMs: nu
       const left = cx - halfW
       const width = halfW * 2 + 1
 
-      // Dark outline
       ctx.fillStyle = '#0f291e'
       ctx.fillRect(left - 1, y, width + 2, 1)
-
-      // Base deep pine
       ctx.fillStyle = '#14532d'
       ctx.fillRect(left, y, width, 1)
-
-      // Mid pine fill
       if (width > 4) {
         ctx.fillStyle = '#166534'
         ctx.fillRect(left + 1, y, width - 3, 1)
       }
-
-      // Left sunlit highlight
       if (width > 6 && dy > 1) {
         ctx.fillStyle = '#15803d'
         ctx.fillRect(left + 2, y, Math.max(2, Math.floor(width * 0.45)), 1)
       }
-
-      // Snow-dusted bough tips on lower edges of each tier
       if (dy >= tier.height - 2) {
         ctx.fillStyle = '#e2e8f0'
         ctx.fillRect(left, y, 2, 1)
@@ -248,13 +155,11 @@ function drawTree(ctx: CanvasRenderingContext2D, progress: number, elapsedMs: nu
     }
   }
 
-  // Golden garland ribbons appear progressively as elves decorate (0.2 -> 0.85)
-  const garlands = [
+  for (const g of [
     { threshold: 0.22, y: 90, x1: 60, x2: 100 },
     { threshold: 0.5, y: 74, x1: 64, x2: 96 },
     { threshold: 0.75, y: 58, x1: 69, x2: 91 }
-  ]
-  for (const g of garlands) {
+  ]) {
     if (progress < g.threshold) continue
     for (let x = g.x1; x <= g.x2; x += 2) {
       const t = (x - g.x1) / Math.max(1, g.x2 - g.x1)
@@ -266,7 +171,6 @@ function drawTree(ctx: CanvasRenderingContext2D, progress: number, elapsedMs: nu
     }
   }
 
-  // Ornaments placed progressively from 09:00 to 18:00
   for (const orn of ORNAMENTS) {
     if (progress < orn.threshold) continue
     if (orn.kind === 'bauble') {
@@ -277,7 +181,6 @@ function drawTree(ctx: CanvasRenderingContext2D, progress: number, elapsedMs: nu
       ctx.fillStyle = orn.highlight
       ctx.fillRect(orn.x, orn.y, 1, 1)
     } else {
-      // Tiny pixel candy cane
       ctx.fillStyle = '#ef4444'
       ctx.fillRect(orn.x, orn.y, 2, 1)
       ctx.fillStyle = '#ffffff'
@@ -289,19 +192,11 @@ function drawTree(ctx: CanvasRenderingContext2D, progress: number, elapsedMs: nu
     }
   }
 
-  // Golden Star Topper appears once tree is nearly finished (>= 0.88)
   if (progress >= 0.88) {
     const starFrame = Math.floor(elapsedMs / 450) % 2 === 0
-    // Soft warm star halo
     ctx.fillStyle = starFrame ? 'rgba(253, 224, 71, 0.25)' : 'rgba(253, 224, 71, 0.14)'
     ctx.fillRect(cx - 7, 14, 15, 13)
-    drawSprite(
-      ctx,
-      starFrame ? STAR_SPRITE_A : STAR_SPRITE_B,
-      PALETTE,
-      cx - 6,
-      16
-    )
+    drawSprite(ctx, starFrame ? STAR_SPRITE_A : STAR_SPRITE_B, PALETTE, cx - 6, 16)
   }
 }
 
@@ -311,12 +206,10 @@ function drawLights(
   elapsedMs: number
 ): void {
   if (snapshot.lightMode === 'off') return
-
   const isUrgent = snapshot.lightMode === 'urgent-blink'
   const t = elapsedMs / 1000
 
   if (isUrgent) {
-    // Pulsing urgent beacon aura behind bulbs
     const pulse = Math.sin(t * 14) > 0
     ctx.fillStyle = pulse ? 'rgba(251, 191, 36, 0.22)' : 'rgba(239, 68, 68, 0.2)'
     ctx.fillRect(58, 28, 45, 72)
@@ -329,14 +222,12 @@ function drawLights(
     let haloColor = bulb.glowColor
 
     if (isUrgent) {
-      // Rapid alternating high-contrast urgent flash!
       const fastTick = Math.floor(elapsedMs / 140)
       lit = (fastTick + i) % 2 === 0
       brightColor = fastTick % 2 === 0 ? '#fffbeb' : '#fde047'
       haloColor = fastTick % 2 === 0 ? 'rgba(254, 240, 138, 0.65)' : 'rgba(239, 68, 68, 0.55)'
     } else {
-      const wave = Math.sin(t * 2.4 + bulb.phase)
-      lit = wave > -0.25
+      lit = Math.sin(t * 2.4 + bulb.phase) > -0.25
     }
 
     if (lit) {
@@ -344,7 +235,6 @@ function drawLights(
       const offset = Math.floor((haloSize - 2) / 2)
       ctx.fillStyle = haloColor
       ctx.fillRect(bulb.x - offset, bulb.y - offset, haloSize, haloSize)
-
       ctx.fillStyle = brightColor
       ctx.fillRect(bulb.x, bulb.y, 2, 2)
       ctx.fillStyle = '#ffffff'
@@ -369,15 +259,11 @@ function drawCandle(
   const flameH = flickerFrame === 1 ? 4 : 3
   const flameShift = flickerFrame === 2 ? 1 : 0
 
-  // Warm stepped glow halo scaled by time-of-day candleGlow
-  const outerAlpha = (0.1 + glow * 0.16).toFixed(2)
-  const innerAlpha = (0.18 + glow * 0.24).toFixed(2)
-  ctx.fillStyle = `rgba(251, 146, 60, ${outerAlpha})`
+  ctx.fillStyle = `rgba(251, 146, 60, ${(0.1 + glow * 0.16).toFixed(2)})`
   ctx.fillRect(x - 4, y - height - 6, 12, 12)
-  ctx.fillStyle = `rgba(253, 224, 71, ${innerAlpha})`
+  ctx.fillStyle = `rgba(253, 224, 71, ${(0.18 + glow * 0.24).toFixed(2)})`
   ctx.fillRect(x - 2, y - height - 4, 8, 7)
 
-  // Candle body (cream wax with red stripe & melted drip)
   ctx.fillStyle = '#1a1c2c'
   ctx.fillRect(x - 1, y - height, 6, height + 1)
   ctx.fillStyle = '#fef3c7'
@@ -386,10 +272,8 @@ function drawCandle(
   ctx.fillRect(x + 3, y - height + 1, 1, height - 1)
   ctx.fillStyle = '#ef4444'
   ctx.fillRect(x, y - height + 3, 4, 1)
-  // Wick
   ctx.fillStyle = '#1a1c2c'
   ctx.fillRect(x + 1, y - height - 1, 1, 1)
-  // Flickering flame
   ctx.fillStyle = '#fb923c'
   ctx.fillRect(x + 1 + flameShift, y - height - 1 - flameH, 2, flameH)
   ctx.fillStyle = '#fef08a'
@@ -401,83 +285,55 @@ function drawCandle(
 function drawGifts(
   ctx: CanvasRenderingContext2D,
   progress: number,
-  hoverGifts: boolean,
+  hoverProps: boolean,
   elapsedMs: number
 ): void {
-  const bounce = hoverGifts ? Math.round(Math.abs(Math.sin(elapsedMs / 160)) * -2) : 0
-  if (progress >= 0.15) {
-    drawSprite(ctx, GIFT_RED, PALETTE, 56, 105 + bounce)
-  }
-  if (progress >= 0.42) {
-    drawSprite(ctx, GIFT_TEAL, PALETTE, 69, 104 + (hoverGifts ? bounce : 0))
-  }
-  if (progress >= 0.68) {
-    drawSprite(ctx, GIFT_PLUM, PALETTE, 92, 107 + bounce)
-  }
-  if (progress >= 0.9) {
-    drawSprite(ctx, GIFT_SKY, PALETTE, 81, 108 + (hoverGifts ? bounce : 0))
-  }
-}
-
-function drawWoodenLadder(ctx: CanvasRenderingContext2D, x: number, bottomY: number, height: number): void {
-  const topY = bottomY - height
-  ctx.fillStyle = '#78350f'
-  ctx.fillRect(x, topY, 1, height)
-  ctx.fillRect(x + 6, topY, 1, height)
-  ctx.fillStyle = '#b45309'
-  for (let ry = topY + 3; ry < bottomY - 2; ry += 5) {
-    ctx.fillRect(x + 1, ry, 5, 1)
-  }
+  const bounce = hoverProps ? Math.round(Math.abs(Math.sin(elapsedMs / 160)) * -2) : 0
+  if (progress >= 0.15) drawSprite(ctx, GIFT_RED, PALETTE, 56, 105 + bounce)
+  if (progress >= 0.42) drawSprite(ctx, GIFT_TEAL, PALETTE, 69, 104 + (hoverProps ? bounce : 0))
+  if (progress >= 0.68) drawSprite(ctx, GIFT_PLUM, PALETTE, 92, 107 + bounce)
+  if (progress >= 0.9) drawSprite(ctx, GIFT_SKY, PALETTE, 81, 108 + (hoverProps ? bounce : 0))
 }
 
 function drawElves(ctx: CanvasRenderingContext2D, snapshot: SceneSnapshot, elapsedMs: number): void {
   if (!snapshot.elvesWorking) return
-
   const t = elapsedMs / 1000
   const frame = Math.floor(elapsedMs / 320) % 2 === 0
 
-  // Elf 1: climbs wooden ladder on left side of tree, height tracks decorationProgress!
+  // Wooden ladder
   const ladderX = 50
-  const ladderBottom = 112
-  const ladderHeight = 46
-  drawWoodenLadder(ctx, ladderX, ladderBottom, ladderHeight)
+  ctx.fillStyle = '#78350f'
+  ctx.fillRect(ladderX, 66, 1, 46)
+  ctx.fillRect(ladderX + 6, 66, 1, 46)
+  ctx.fillStyle = '#b45309'
+  for (let ry = 69; ry < 110; ry += 5) ctx.fillRect(ladderX + 1, ry, 5, 1)
 
   const climbSpan = Math.min(1, snapshot.decorationProgress + 0.08)
-  const bob = Math.sin(t * 2.2) * 3
-  const elf1Y = Math.round(92 - climbSpan * 30 + bob)
+  const elf1Y = Math.round(92 - climbSpan * 30 + Math.sin(t * 2.2) * 3)
   drawSprite(ctx, frame ? ELF_GREEN_A : ELF_GREEN_B, PALETTE, ladderX - 2, elf1Y)
 
-  // Occasional sparkle when decorator elf hangs an ornament
   if (Math.sin(t * 3.5) > 0.65) {
     ctx.fillStyle = '#fef08a'
     ctx.fillRect(ladderX + 10, elf1Y + 4, 1, 3)
     ctx.fillRect(ladderX + 9, elf1Y + 5, 3, 1)
   }
 
-  // Elf 2: toddles on the right side near gifts carrying tiny ornament
-  const walkCycle = Math.sin(t * 1.1)
-  const elf2X = Math.round(101 + walkCycle * 6)
-  const elf2Y = 98 + (frame ? 0 : -1)
-  const facingLeft = Math.cos(t * 1.1) < 0
-  drawSprite(ctx, frame ? ELF_RED_A : ELF_RED_B, PALETTE, elf2X, elf2Y, facingLeft)
+  const elf2X = Math.round(101 + Math.sin(t * 1.1) * 6)
+  drawSprite(ctx, frame ? ELF_RED_A : ELF_RED_B, PALETTE, elf2X, 98 + (frame ? 0 : -1), Math.cos(t * 1.1) < 0)
 }
 
 function drawSanta(ctx: CanvasRenderingContext2D, snapshot: SceneSnapshot, elapsedMs: number): void {
   if (!snapshot.santaPresent) return
-
-  // Smooth walk-in (0..0.12), wave beside tree (0.12..0.88), walk-out (0.88..1.0)
   const p = snapshot.santaVisitProgress
-  const stopX = 30
+  const stopX = 34
   let x = stopX
   let waving = true
 
   if (p < 0.12) {
-    const ratio = p / 0.12
-    x = Math.round(-18 + (stopX + 18) * ratio)
+    x = Math.round(-18 + (stopX + 18) * (p / 0.12))
     waving = false
   } else if (p > 0.88) {
-    const ratio = (p - 0.88) / 0.12
-    x = Math.round(stopX + (180 - stopX) * ratio)
+    x = Math.round(stopX + (180 - stopX) * ((p - 0.88) / 0.12))
     waving = false
   }
 
@@ -485,7 +341,6 @@ function drawSanta(ctx: CanvasRenderingContext2D, snapshot: SceneSnapshot, elaps
   const sprite = waving && Math.floor(elapsedMs / 340) % 2 === 0 ? SANTA_WAVE : SANTA_WALK
   drawSprite(ctx, sprite, PALETTE, x, 94 + (waving ? 0 : stepBob))
 
-  // Golden magic sparkles around Santa when waving
   if (waving) {
     const sp = Math.floor(elapsedMs / 220) % 4
     ctx.fillStyle = '#fde047'
@@ -496,184 +351,87 @@ function drawSanta(ctx: CanvasRenderingContext2D, snapshot: SceneSnapshot, elaps
 
 function drawRudolph(ctx: CanvasRenderingContext2D, snapshot: SceneSnapshot, elapsedMs: number): void {
   const excited = snapshot.santaPresent || snapshot.lightMode === 'urgent-blink'
-  const hopInterval = excited ? 220 : 1200
-  const isHop = excited ? Math.floor(elapsedMs / hopInterval) % 2 === 0 : false
+  const isHop = excited && Math.floor(elapsedMs / 220) % 2 === 0
   const rx = 123
   const ry = isHop ? 92 : 94
-
   drawSprite(ctx, isHop ? RUDOLPH_HOP : RUDOLPH_IDLE, PALETTE, rx, ry)
 
-  // Glowing blinking red nose!
   const noseBright = Math.sin(elapsedMs / (excited ? 140 : 420)) > -0.2
-  const noseX = rx + 1
-  const noseY = ry + 6
   if (noseBright) {
     ctx.fillStyle = 'rgba(239, 68, 68, 0.45)'
-    ctx.fillRect(noseX - 1, noseY - 1, 3, 3)
+    ctx.fillRect(rx, ry + 5, 3, 3)
     ctx.fillStyle = '#ff2d55'
-    ctx.fillRect(noseX, noseY, 1, 1)
+    ctx.fillRect(rx + 1, ry + 6, 1, 1)
   } else {
     ctx.fillStyle = '#b91c1c'
-    ctx.fillRect(noseX, noseY, 1, 1)
-  }
-}
-
-function drawSnowman(ctx: CanvasRenderingContext2D, elapsedMs: number): void {
-  const waveCycle = Math.floor(elapsedMs / 650) % 5 === 0
-  drawSprite(ctx, waveCycle ? SNOWMAN_WAVE : SNOWMAN_IDLE, PALETTE, 8, 96)
-}
-
-function drawMailbox(
-  ctx: CanvasRenderingContext2D,
-  unreadCount: number,
-  hovered: boolean,
-  elapsedMs: number
-): void {
-  const mx = 26
-  const my = 97
-  const hasUnread = unreadCount > 0
-  const blinkOn = Math.floor(elapsedMs / 360) % 2 === 0
-
-  drawSprite(ctx, hasUnread ? MAILBOX_UNREAD : MAILBOX_IDLE, PALETTE, mx, my)
-
-  // Blinking sky-blue beacon on mailbox & floating envelope when unread letters exist
-  if (hasUnread) {
-    if (blinkOn) {
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.48)'
-      ctx.fillRect(mx + 2, my + 4, 5, 5)
-      ctx.fillStyle = '#bae6fd'
-      ctx.fillRect(mx + 4, my + 6, 1, 1)
-    }
-
-    const bobY = my - 10 + Math.round(Math.sin(elapsedMs / 240) * 1.5)
-    if (blinkOn) {
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.4)'
-      ctx.fillRect(mx, bobY - 1, 11, 9)
-    }
-    drawSprite(ctx, ENVELOPE_SPRITE, PALETTE, mx + 1, bobY)
-
-    // Tiny blinking sky-blue sparkle pixels beside the floating envelope
-    if (blinkOn) {
-      ctx.fillStyle = '#7dd3fc'
-      ctx.fillRect(mx - 1, bobY + 1, 1, 1)
-      ctx.fillRect(mx + 11, bobY + 4, 1, 1)
-    }
-  } else if (hovered) {
-    // Subtle hover highlight on mailbox slot
-    ctx.fillStyle = 'rgba(248, 250, 252, 0.35)'
-    ctx.fillRect(mx + 1, my + 4, 9, 5)
+    ctx.fillRect(rx + 1, ry + 6, 1, 1)
   }
 }
 
 function drawSnow(
   ctx: CanvasRenderingContext2D,
-  flakes: Snowflake[],
+  particles: WeatherParticle[],
   snowIntensity: number,
   weatherAlpha: number,
   elapsedMs: number
 ): void {
   if (weatherAlpha <= 0.02) return
-  const activeCount = Math.max(8, Math.round(flakes.length * snowIntensity))
+  const activeCount = Math.max(8, Math.round(particles.length * snowIntensity))
   const t = elapsedMs / 1000
-  const bigAlpha = (0.92 * weatherAlpha).toFixed(2)
-  const smallAlpha = (0.8 * weatherAlpha).toFixed(2)
+  const a2 = (0.92 * weatherAlpha).toFixed(2)
+  const a1 = (0.8 * weatherAlpha).toFixed(2)
 
   for (let i = 0; i < activeCount; i++) {
-    const f = flakes[i]
+    const f = particles[i]
     const y = (f.y + elapsedMs * 0.018 * f.speed) % (PIXEL_HEIGHT - 4)
     const x = (f.x + Math.sin(t * 0.9 + f.phase) * 5 + PIXEL_WIDTH) % PIXEL_WIDTH
-
-    ctx.fillStyle =
-      f.size === 2 ? `rgba(248, 250, 252, ${bigAlpha})` : `rgba(226, 232, 240, ${smallAlpha})`
+    ctx.fillStyle = f.size === 2 ? `rgba(248, 250, 252, ${a2})` : `rgba(226, 232, 240, ${a1})`
     ctx.fillRect(Math.round(x), Math.round(y), f.size, f.size)
   }
 }
 
-export function renderTinyTreeScene(
-  ctx: CanvasRenderingContext2D,
-  snapshot: SceneSnapshot,
-  flakes: Snowflake[],
-  elapsedMs: number,
-  hoverZone: HoverZone,
-  unreadLetterCount = 0,
-  weatherAlpha = 1
-): void {
-  ctx.imageSmoothingEnabled = false
-  ctx.clearRect(0, 0, PIXEL_WIDTH, PIXEL_HEIGHT)
+export const xmasTheme: ThemePack = {
+  id: 'xmas',
+  name: '겨울 · 크리스마스',
+  icon: '🎄',
+  labels: {
+    rareVisitorBubble: '🎅 호호호! 산타가 찾아왔어요!',
+    propsHint: '🎁 클릭해서 일정 열기',
+    leftCompanionHint: '⛄ 눈사람이 인사해요!',
+    rightCompanionHint: '🦌 반짝반짝 루돌프 코!',
+    treeWorkingHint: (pct) => `🎄 엘프 꾸미기 ${pct}% (09~18시)`,
+    treeDoneHint: '🎄 오늘 트리 완성! (18시 퇴근 완료)',
+    treeBeforeWorkHint: '🎄 9시부터 엘프들이 꾸밀 예정이에요',
+    preset11Label: '11:00 🎅',
+    preset17Label: '17:00 🎅',
+    preset22Label: '22:00 ❄️'
+  },
+  render({ ctx, snapshot, particles, elapsedMs, hoverZone, unreadLetterCount, weatherAlpha }: ThemeRenderArgs) {
+    ctx.imageSmoothingEnabled = false
+    ctx.clearRect(0, 0, PIXEL_WIDTH, PIXEL_HEIGHT)
 
-  // Ground snow bank
-  drawSnowGround(ctx)
-
-  // Background-layer snowman on the far left
-  drawSnowman(ctx, elapsedMs)
-
-  // Snowy crimson mailbox beside snowman
-  drawMailbox(ctx, unreadLetterCount, hoverZone === 'mailbox', elapsedMs)
-
-  // Centerpiece Christmas Tree + progressive ornaments + star
-  drawTree(ctx, snapshot.decorationProgress, elapsedMs)
-
-  // Fairy lights (ambient twinkle or urgent schedule blink!)
-  drawLights(ctx, snapshot, elapsedMs)
-
-  // Gifts accumulate one by one beneath the tree from 09:00 to 18:00
-  drawGifts(ctx, snapshot.decorationProgress, hoverZone === 'gifts', elapsedMs)
-
-  // Cozy flickering candles flanking the gifts
-  drawCandle(ctx, 43, 113, 8, snapshot.candleGlow, elapsedMs, 1)
-  drawCandle(ctx, 108, 114, 6, snapshot.candleGlow, elapsedMs, 2)
-
-  // Elves decorating from 09:00 to 18:00
-  drawElves(ctx, snapshot, elapsedMs)
-
-  // Rudolph on the right
-  drawRudolph(ctx, snapshot, elapsedMs)
-
-  // Rare Santa visit at 11:00 and 17:00
-  drawSanta(ctx, snapshot, elapsedMs)
-
-  // Random intermittent falling pixel snow foreground
-  drawSnow(ctx, flakes, snapshot.snowIntensity, weatherAlpha, elapsedMs)
-}
-
-export function getHoverZone(pixelX: number, pixelY: number, santaPresent: boolean): HoverZone {
-  if (pixelX >= 24 && pixelX <= 40 && pixelY >= 84 && pixelY <= 116) {
-    return 'mailbox'
+    drawSnowGround(ctx)
+    drawSprite(ctx, Math.floor(elapsedMs / 650) % 5 === 0 ? SNOWMAN_WAVE : SNOWMAN_IDLE, PALETTE, 8, 96)
+    drawSharedMailbox(ctx, unreadLetterCount, hoverZone === 'mailbox', elapsedMs, 'snow')
+    drawTree(ctx, snapshot.decorationProgress, elapsedMs)
+    drawLights(ctx, snapshot, elapsedMs)
+    drawGifts(ctx, snapshot.decorationProgress, hoverZone === 'props', elapsedMs)
+    drawCandle(ctx, 43, 113, 8, snapshot.candleGlow, elapsedMs, 1)
+    drawCandle(ctx, 108, 114, 6, snapshot.candleGlow, elapsedMs, 2)
+    drawElves(ctx, snapshot, elapsedMs)
+    drawRudolph(ctx, snapshot, elapsedMs)
+    drawSanta(ctx, snapshot, elapsedMs)
+    drawSnow(ctx, particles, snapshot.snowIntensity, weatherAlpha, elapsedMs)
+  },
+  getHoverZone(pixelX: number, pixelY: number, rareVisitorPresent: boolean): HoverZone {
+    if (pixelX >= 24 && pixelX <= 40 && pixelY >= 84 && pixelY <= 116) return 'mailbox'
+    if (rareVisitorPresent && pixelX >= 30 && pixelX <= 56 && pixelY >= 90 && pixelY <= 116) {
+      return 'rareVisitor'
+    }
+    if (pixelX >= 54 && pixelX <= 102 && pixelY >= 102 && pixelY <= 116) return 'props'
+    if (pixelX >= 120 && pixelX <= 145 && pixelY >= 90 && pixelY <= 116) return 'rightCompanion'
+    if (pixelX >= 6 && pixelX <= 24 && pixelY >= 94 && pixelY <= 116) return 'leftCompanion'
+    if (pixelX >= 52 && pixelX <= 108 && pixelY >= 15 && pixelY <= 105) return 'tree'
+    return 'none'
   }
-  if (santaPresent && pixelX >= 28 && pixelX <= 54 && pixelY >= 90 && pixelY <= 116) {
-    return 'santa'
-  }
-  if (pixelX >= 54 && pixelX <= 102 && pixelY >= 102 && pixelY <= 116) {
-    return 'gifts'
-  }
-  if (pixelX >= 120 && pixelX <= 145 && pixelY >= 90 && pixelY <= 116) {
-    return 'rudolph'
-  }
-  if (pixelX >= 6 && pixelX <= 24 && pixelY >= 94 && pixelY <= 116) {
-    return 'snowman'
-  }
-  if (pixelX >= 52 && pixelX <= 108 && pixelY >= 15 && pixelY <= 105) {
-    return 'tree'
-  }
-  return 'none'
-}
-
-export function isOpaquePixel(
-  ctx: CanvasRenderingContext2D,
-  pixelX: number,
-  pixelY: number
-): boolean {
-  const x = Math.floor(pixelX)
-  const y = Math.floor(pixelY)
-  if (x < 0 || y < 0 || x >= PIXEL_WIDTH || y >= PIXEL_HEIGHT) return false
-  // Check a small 5x5 neighborhood around cursor so clicking/hovering feels forgiving
-  const x0 = Math.max(0, x - 2)
-  const y0 = Math.max(0, y - 2)
-  const w = Math.min(PIXEL_WIDTH - x0, 5)
-  const h = Math.min(PIXEL_HEIGHT - y0, 5)
-  const data = ctx.getImageData(x0, y0, w, h).data
-  for (let i = 3; i < data.length; i += 4) {
-    if (data[i] > 30) return true
-  }
-  return false
 }

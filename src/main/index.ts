@@ -58,9 +58,9 @@ function createOverlayWindow(): BrowserWindow {
 function createTray(): void {
   const emptyIcon = nativeImage.createEmpty()
   tray = new Tray(emptyIcon)
-  tray.setToolTip('TinyXmas')
+  tray.setToolTip('TinyTree')
   if (process.platform === 'darwin') {
-    tray.setTitle('🎄')
+    tray.setTitle('🌳')
   }
 
   const menu = Menu.buildFromTemplate([
@@ -81,7 +81,7 @@ function createTray(): void {
       }
     },
     {
-      label: 'TinyXmas 보이기/숨기기',
+      label: 'TinyTree 보이기/숨기기',
       click: () => {
         if (!mainWindow || mainWindow.isDestroyed()) return
         if (mainWindow.isVisible()) {

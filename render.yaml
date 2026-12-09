@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: tinyxmas-postoffice
+    name: tinytree-postoffice
     runtime: docker
     dockerfilePath: ./Dockerfile
     plan: free
@@ -8,5 +8,5 @@ services:
     envVars:
       - key: HOST
         value: 0.0.0.0
-      - key: TINYXMAS_POST_DATA
+      - key: TINYTREE_POST_DATA
         value: /app/data/post-data.json

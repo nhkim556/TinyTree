@@ -9,7 +9,10 @@ export const STAMP_EMOJI: Record<LetterStamp, string> = {
   santa: '🎅',
   rudolph: '🦌',
   snowman: '⛄',
-  star: '⭐'
+  star: '⭐',
+  blossom: '🌸',
+  cat: '🐱',
+  sprout: '🌱'
 }
 
 export function generateMailboxCode(randomFn: () => number = Math.random): string {
@@ -18,7 +21,7 @@ export function generateMailboxCode(randomFn: () => number = Math.random): strin
     const idx = Math.floor(randomFn() * CODE_ALPHABET.length)
     suffix += CODE_ALPHABET[idx]
   }
-  return `XMAS-${suffix}`
+  return `TREE-${suffix}`
 }
 
 export function normalizeMailboxCode(raw: string): string {
@@ -26,13 +29,13 @@ export function normalizeMailboxCode(raw: string): string {
 }
 
 export function isValidMailboxCode(code: string): boolean {
-  return /^(XMAS|TREE)-[23456789A-HJ-NP-Z]{4}$/.test(normalizeMailboxCode(code))
+  return /^(TREE|XMAS)-[23456789A-HJ-NP-Z]{4}$/.test(normalizeMailboxCode(code))
 }
 
 export function createDefaultProfile(): MailboxProfile {
   return {
     myCode: generateMailboxCode(),
-    nickname: '눈송이',
+    nickname: '작은나무',
     serverUrl: DEFAULT_POST_SERVER_URL,
     friends: []
   }
@@ -44,6 +47,9 @@ export function isValidStamp(value: unknown): value is LetterStamp {
     value === 'santa' ||
     value === 'rudolph' ||
     value === 'snowman' ||
-    value === 'star'
+    value === 'star' ||
+    value === 'blossom' ||
+    value === 'cat' ||
+    value === 'sprout'
   )
 }

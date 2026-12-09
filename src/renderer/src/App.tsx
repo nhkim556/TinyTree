@@ -6,40 +6,26 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent
 } from 'react'
-import { evaluateScene, formatScheduleCountdown } from '@shared/timeEngine'
-import type { ScheduleItem } from '@shared/types'
+import { evaluateScene, formatScheduleCountdown, resolveThemeId } from '@shared/timeEngine'
+import type { ScheduleItem, ThemePreference } from '@shared/types'
 import { MailboxPopover } from './components/MailboxPopover'
 import { SchedulePopover } from './components/SchedulePopover'
 import { useMailbox } from './hooks/useMailbox'
 import {
-  createSnowflakes,
-  createSnowWeather,
-  getHoverZone,
+  createWeatherParticles,
+  createWeatherState,
+  getThemePack,
   isOpaquePixel,
   PIXEL_HEIGHT,
   PIXEL_SCALE,
   PIXEL_WIDTH,
-  renderTinyTreeScene,
-  stepSnowWeather,
+  stepWeatherState,
+  THEME_LIST,
   type HoverZone
-} from './pixelArt/sceneRenderer'
+} from './themes'
 
-const LOCAL_STORAGE_KEY = 'tinytree:schedules'
-
-interface TimePreset {
-  label: string
-  minutes: number | null
-}
-
-const TIME_PRESETS: readonly TimePreset[] = [
-  { label: '실시간', minutes: null },
-  { label: '09:00', minutes: 9 * 60 },
-  { label: '11:00 🎅', minutes: 11 * 60 + 4 },
-  { label: '13:30', minutes: 13 * 60 + 30 },
-  { label: '17:00 🎅', minutes: 17 * 60 + 4 },
-  { label: '18:00 ✨', minutes: 18 * 60 },
-  { label: '22:00 ❄️', minutes: 22 * 60 }
-]
+const LOCAL_SCHEDULES_KEY = 'tinytree:schedules'
+const LOCAL_THEME_KEY = 'tinytree:theme'
 
 type ActivePanel = 'none' | 'schedules' | 'mailbox' | 'time'
 
@@ -52,7 +38,7 @@ function makeDateAtMinutes(base: Date, minutes: number | null): Date {
 
 function loadLocalSchedules(): ScheduleItem[] {
   try {
-    const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY)
+    const raw = window.localStorage.getItem(LOCAL_SCHEDULES_KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? (parsed as ScheduleItem[]) : []
@@ -61,16 +47,27 @@ function loadLocalSchedules(): ScheduleItem[] {
   }
 }
 
+function loadThemePreference(): ThemePreference {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_THEME_KEY)
+    if (raw === 'auto' || raw === 'xmas' || raw === 'spring') return raw
+  } catch {
+    // ignore storage errors
+  }
+  return 'xmas'
+}
+
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const flakesRef = useRef(createSnowflakes())
-  const snowWeatherRef = useRef(createSnowWeather())
+  const particlesRef = useRef(createWeatherParticles())
+  const weatherStateRef = useRef(createWeatherState())
   const startMsRef = useRef<number | null>(null)
   const ignoreMouseRef = useRef<boolean | null>(null)
   const dragOriginRef = useRef<{ x: number; y: number } | null>(null)
 
   const [realNow, setRealNow] = useState<Date>(() => new Date())
   const [simulatedMinutes, setSimulatedMinutes] = useState<number | null>(null)
+  const [themePref, setThemePref] = useState<ThemePreference>(() => loadThemePreference())
   const [schedules, setSchedules] = useState<ScheduleItem[]>([])
   const [activePanel, setActivePanel] = useState<ActivePanel>('none')
   const [hoverZone, setHoverZone] = useState<HoverZone>('none')
@@ -82,6 +79,21 @@ export function App() {
   const togglePanel = useCallback((panel: Exclude<ActivePanel, 'none'>) => {
     setActivePanel((prev) => (prev === panel ? 'none' : panel))
   }, [])
+
+  const updateThemePref = useCallback((next: ThemePreference) => {
+    setThemePref(next)
+    try {
+      window.localStorage.setItem(LOCAL_THEME_KEY, next)
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  const cycleTheme = useCallback(() => {
+    const order: ThemePreference[] = ['auto', 'xmas', 'spring']
+    const nextIdx = (order.indexOf(themePref) + 1) % order.length
+    updateThemePref(order[nextIdx])
+  }, [themePref, updateThemePref])
 
   // Hydrate schedules from Electron JSON store or browser localStorage
   useEffect(() => {
@@ -124,6 +136,13 @@ export function App() {
     [realNow, simulatedMinutes]
   )
 
+  const activeThemeId = useMemo(
+    () => resolveThemeId(themePref, effectiveNow),
+    [effectiveNow, themePref]
+  )
+
+  const themePack = useMemo(() => getThemePack(activeThemeId), [activeThemeId])
+
   const snapshot = useMemo(
     () => evaluateScene(effectiveNow, schedules),
     [effectiveNow, schedules]
@@ -134,12 +153,25 @@ export function App() {
     [snapshot.imminentSchedules]
   )
 
+  const timePresets = useMemo(
+    () => [
+      { label: '실시간', minutes: null },
+      { label: '09:00', minutes: 9 * 60 },
+      { label: themePack.labels.preset11Label, minutes: 11 * 60 + 4 },
+      { label: '13:30', minutes: 13 * 60 + 30 },
+      { label: themePack.labels.preset17Label, minutes: 17 * 60 + 4 },
+      { label: '18:00 ✨', minutes: 18 * 60 },
+      { label: themePack.labels.preset22Label, minutes: 22 * 60 }
+    ],
+    [themePack]
+  )
+
   const persistSchedules = useCallback((next: ScheduleItem[]) => {
     setSchedules(next)
     if (window.tinytree) {
       void window.tinytree.saveSchedules(next)
     } else {
-      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(next))
+      window.localStorage.setItem(LOCAL_SCHEDULES_KEY, JSON.stringify(next))
     }
   }, [])
 
@@ -180,7 +212,7 @@ export function App() {
     }
   }, [activePanel, setClickThrough])
 
-  // Animation loop
+  // Animation loop delegated cleanly to the active ThemePack
   useEffect(() => {
     let rafId = 0
     if (startMsRef.current === null) {
@@ -191,24 +223,24 @@ export function App() {
       const canvas = canvasRef.current
       const ctx = canvas?.getContext('2d', { willReadFrequently: true })
       const elapsedMs = nowMs - (startMsRef.current ?? nowMs)
-      const weatherAlpha = stepSnowWeather(snowWeatherRef.current, elapsedMs)
+      const weatherAlpha = stepWeatherState(weatherStateRef.current, elapsedMs)
       if (ctx) {
-        renderTinyTreeScene(
+        themePack.render({
           ctx,
           snapshot,
-          flakesRef.current,
+          particles: particlesRef.current,
           elapsedMs,
           hoverZone,
-          mailbox.unreadCount,
+          unreadLetterCount: mailbox.unreadCount,
           weatherAlpha
-        )
+        })
       }
       rafId = window.requestAnimationFrame(loop)
     }
 
     rafId = window.requestAnimationFrame(loop)
     return () => window.cancelAnimationFrame(rafId)
-  }, [hoverZone, mailbox.unreadCount, snapshot])
+  }, [hoverZone, mailbox.unreadCount, snapshot, themePack])
 
   const handleCanvasMouseMove = (e: ReactMouseEvent<HTMLCanvasElement>): void => {
     const canvas = canvasRef.current
@@ -219,7 +251,7 @@ export function App() {
 
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     const opaque = ctx ? isOpaquePixel(ctx, px, py) : false
-    const zone = getHoverZone(px, py, snapshot.santaPresent)
+    const zone = themePack.getHoverZone(px, py, snapshot.santaPresent)
 
     setHoverZone(opaque ? zone : 'none')
     setSceneHovered(opaque)
@@ -240,7 +272,7 @@ export function App() {
   const handleCanvasClick = (): void => {
     if (hoverZone === 'mailbox') {
       togglePanel('mailbox')
-    } else if (hoverZone === 'gifts' || hoverZone === 'tree') {
+    } else if (hoverZone === 'props' || hoverZone === 'tree') {
       togglePanel('schedules')
     }
   }
@@ -287,30 +319,30 @@ export function App() {
     if (snapshot.santaPresent) {
       return {
         kind: 'santa' as const,
-        text: '🎅 호호호! 산타가 찾아왔어요!'
+        text: themePack.labels.rareVisitorBubble
       }
     }
     if (hoverZone === 'mailbox') {
       return { kind: 'hint' as const, text: '📮 우체통 열기 / 편지 쓰기' }
     }
-    if (hoverZone === 'gifts') {
-      return { kind: 'hint' as const, text: '🎁 클릭해서 일정 열기' }
+    if (hoverZone === 'props') {
+      return { kind: 'hint' as const, text: themePack.labels.propsHint }
     }
-    if (hoverZone === 'rudolph') {
-      return { kind: 'hint' as const, text: '🦌 반짝반짝 루돌프 코!' }
+    if (hoverZone === 'rightCompanion') {
+      return { kind: 'hint' as const, text: themePack.labels.rightCompanionHint }
     }
-    if (hoverZone === 'snowman') {
-      return { kind: 'hint' as const, text: '⛄ 눈사람이 인사해요!' }
+    if (hoverZone === 'leftCompanion') {
+      return { kind: 'hint' as const, text: themePack.labels.leftCompanionHint }
     }
     if (hoverZone === 'tree') {
       const pct = Math.round(snapshot.decorationProgress * 100)
       return {
         kind: 'hint' as const,
         text: snapshot.elvesWorking
-          ? `🎄 엘프 꾸미기 ${pct}% (09~18시)`
+          ? themePack.labels.treeWorkingHint(pct)
           : pct >= 100
-            ? '🎄 오늘 트리 완성! (18시 퇴근 완료)'
-            : '🎄 9시부터 엘프들이 꾸밀 예정이에요'
+            ? themePack.labels.treeDoneHint
+            : themePack.labels.treeBeforeWorkHint
       }
     }
     return null
@@ -322,11 +354,12 @@ export function App() {
     snapshot.decorationProgress,
     snapshot.elvesWorking,
     snapshot.santaPresent,
+    themePack,
     urgentItem
   ])
 
   const isCanvasClickable =
-    hoverZone === 'mailbox' || hoverZone === 'gifts' || hoverZone === 'tree'
+    hoverZone === 'mailbox' || hoverZone === 'props' || hoverZone === 'tree'
 
   return (
     <main
@@ -364,10 +397,31 @@ export function App() {
         )}
 
         {activePanel === 'time' && (
-          <section className="time-sim-panel" aria-label="시간 시뮬레이터">
+          <section className="time-sim-panel" aria-label="테마 및 시간 시뮬레이터">
             <div className="time-sim-header">
-              <span>⏱ 시간 미리보기 · {snapshot.clockLabel}</span>
-              <span>트리 {Math.round(snapshot.decorationProgress * 100)}%</span>
+              <span>
+                {themePack.icon} {themePack.name} · {snapshot.clockLabel}
+              </span>
+              <span>진행 {Math.round(snapshot.decorationProgress * 100)}%</span>
+            </div>
+            <div className="preset-row" style={{ marginBottom: 6 }}>
+              <button
+                type="button"
+                className={`mini-btn ${themePref === 'auto' ? 'primary' : ''}`}
+                onClick={() => updateThemePref('auto')}
+              >
+                자동 계절
+              </button>
+              {THEME_LIST.map((pack) => (
+                <button
+                  key={pack.id}
+                  type="button"
+                  className={`mini-btn ${themePref === pack.id ? 'primary' : ''}`}
+                  onClick={() => updateThemePref(pack.id)}
+                >
+                  {pack.icon} {pack.name}
+                </button>
+              ))}
             </div>
             <input
               type="range"
@@ -382,7 +436,7 @@ export function App() {
               className="time-slider"
             />
             <div className="preset-row">
-              {TIME_PRESETS.map((p) => (
+              {timePresets.map((p) => (
                 <button
                   key={p.label}
                   type="button"
@@ -459,6 +513,14 @@ export function App() {
             )}
             <button
               type="button"
+              className="ctrl-pill"
+              onClick={cycleTheme}
+              title={`테마 전환 (현재: ${themePref === 'auto' ? '자동' : themePack.name})`}
+            >
+              {themePack.icon} {themePref === 'auto' ? '자동' : ''}
+            </button>
+            <button
+              type="button"
               className={`ctrl-pill ${activePanel === 'mailbox' ? 'active' : ''} ${
                 mailbox.unreadCount > 0 ? 'mail-alert' : ''
               }`}
@@ -483,7 +545,7 @@ export function App() {
                 activePanel === 'time' || simulatedMinutes !== null ? 'active' : ''
               }`}
               onClick={() => togglePanel('time')}
-              title="시간 시뮬레이터"
+              title="테마 & 시간 시뮬레이터"
             >
               ⏱ {snapshot.clockLabel}
             </button>

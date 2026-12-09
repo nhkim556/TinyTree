@@ -1,3 +1,6 @@
+export type ThemeId = 'xmas' | 'spring'
+export type ThemePreference = 'auto' | ThemeId
+
 export interface ScheduleItem {
   id: string
   title: string
@@ -12,16 +15,18 @@ export type TimeOfDayPhase = 'dawn' | 'morning' | 'afternoon' | 'evening' | 'nig
 
 export type LightMode = 'off' | 'ambient-twinkle' | 'urgent-blink'
 
-export interface SantaWindow {
+export interface RareVisitorWindow {
   hour: number
   minute: number
   durationMinutes: number
 }
 
+export type SantaWindow = RareVisitorWindow
+
 export interface TinyTreeConfig {
   elfWorkStartHour: number
   elfWorkEndHour: number
-  santaWindows: SantaWindow[]
+  santaWindows: RareVisitorWindow[]
 }
 
 export interface SceneSnapshot {
@@ -30,19 +35,19 @@ export interface SceneSnapshot {
   /** Formatted HH:MM clock string */
   clockLabel: string
   phase: TimeOfDayPhase
-  /** 0..1 progress of elves decorating the tree from 09:00 to 18:00 */
+  /** 0..1 daily progress from 09:00 to 18:00 (tree decoration / blossom bloom / props) */
   decorationProgress: number
-  /** True while elves are actively decorating (09:00..18:00) */
+  /** True while daytime workers are active (09:00..18:00) */
   elvesWorking: boolean
-  /** True during Santa's rare scheduled visits (11:00 and 17:00) */
+  /** True during rare scheduled visits (11:00 and 17:00) */
   santaPresent: boolean
-  /** 0..1 progress within Santa's active visit window (0 when not present) */
+  /** 0..1 progress within rare visitor's active visit window (0 when not present) */
   santaVisitProgress: number
-  /** Ambient snow intensity 0..1 based on time of day */
+  /** Ambient weather particle density 0..1 based on time of day */
   snowIntensity: number
-  /** Ambient candle glow intensity 0..1 based on time of day */
+  /** Ambient lantern/candle glow intensity 0..1 based on time of day */
   candleGlow: number
-  /** Ambient light brightness 0..1 based on time of day */
+  /** Ambient tree light brightness 0..1 based on time of day */
   ambientLightBrightness: number
   /** Tree light animation mode */
   lightMode: LightMode
@@ -50,7 +55,15 @@ export interface SceneSnapshot {
   imminentSchedules: ScheduleItem[]
 }
 
-export type LetterStamp = 'tree' | 'santa' | 'rudolph' | 'snowman' | 'star'
+export type LetterStamp =
+  | 'tree'
+  | 'santa'
+  | 'rudolph'
+  | 'snowman'
+  | 'star'
+  | 'blossom'
+  | 'cat'
+  | 'sprout'
 
 export interface Letter {
   id: string

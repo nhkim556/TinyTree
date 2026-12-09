@@ -67,7 +67,7 @@ export function SchedulePopover({
   )
 
   return (
-    <aside className="popover-panel" aria-label="TinyXmas 일정 관리">
+    <aside className="popover-panel" aria-label="TinyTree 일정 관리">
       <header className="popover-header">
         <span className="popover-title">🎄 일정 알림 ({schedules.length})</span>
         <div className="popover-header-actions">

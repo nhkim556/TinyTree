@@ -2,9 +2,19 @@ import type {
   LightMode,
   SceneSnapshot,
   ScheduleItem,
+  ThemeId,
+  ThemePreference,
   TimeOfDayPhase,
   TinyTreeConfig
 } from './types'
+
+export function resolveThemeId(preference: ThemePreference, now: Date): ThemeId {
+  if (preference !== 'auto') return preference
+  const month = now.getMonth() + 1 // 1..12
+  // Spring: March - May (extendable to summer/autumn later)
+  if (month >= 3 && month <= 5) return 'spring'
+  return 'xmas'
+}
 
 export const DEFAULT_CONFIG: TinyTreeConfig = {
   elfWorkStartHour: 9,
