@@ -50,12 +50,51 @@ export interface SceneSnapshot {
   imminentSchedules: ScheduleItem[]
 }
 
+export type LetterStamp = 'tree' | 'santa' | 'rudolph' | 'snowman' | 'star'
+
+export interface Letter {
+  id: string
+  fromCode: string
+  fromNickname: string
+  toCode: string
+  body: string
+  stamp: LetterStamp
+  sentAt: string
+  readAt?: string
+}
+
+export interface FriendContact {
+  code: string
+  nickname: string
+}
+
+export interface MailboxProfile {
+  myCode: string
+  nickname: string
+  serverUrl: string
+  friends: FriendContact[]
+}
+
+export interface MailboxState {
+  profile: MailboxProfile
+  letters: Letter[]
+}
+
+export type PostOfficeServerEvent =
+  | { type: 'connected'; code: string }
+  | { type: 'letter:new'; letter: Letter }
+  | { type: 'letter:read'; letterId: string; readAt: string }
+
 export interface TinyTreeBridge {
   setIgnoreMouseEvents: (ignore: boolean) => void
   moveOverlayBy: (dx: number, dy: number) => void
   resetOverlayPosition: () => void
   onToggleSchedules: (callback: () => void) => () => void
+  onToggleMailbox: (callback: () => void) => () => void
   getSchedules: () => Promise<ScheduleItem[]>
   saveSchedules: (items: ScheduleItem[]) => Promise<ScheduleItem[]>
+  getMailboxState: () => Promise<MailboxState>
+  saveMailboxProfile: (profile: MailboxProfile) => Promise<MailboxProfile>
+  saveLetters: (letters: Letter[]) => Promise<Letter[]>
   getPlatform: () => string
 }

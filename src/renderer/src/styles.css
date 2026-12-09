@@ -343,3 +343,200 @@ body,
   flex-wrap: wrap;
   gap: 4px;
 }
+
+.speech-bubble.mail {
+  cursor: pointer;
+  background: rgba(30, 58, 138, 0.95);
+  border-color: #fde047;
+  color: #fef9c3;
+}
+
+.ctrl-pill.mail-alert {
+  border-color: #fde047;
+  background: rgba(180, 83, 9, 0.92);
+  color: #fef9c3;
+}
+
+.mailbox-id-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.code-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: #fde047;
+  cursor: pointer;
+}
+
+.conn-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.conn-dot.online {
+  background: #4ade80;
+  box-shadow: 0 0 6px #4ade80;
+}
+
+.conn-dot.offline {
+  background: #64748b;
+}
+
+.mailbox-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  margin-bottom: 8px;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.8);
+  border: 1px solid #334155;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.setting-row .pixel-input {
+  width: 195px;
+}
+
+.mailbox-tabs {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.tab-btn {
+  flex: 1;
+}
+
+.letter-row {
+  cursor: pointer;
+}
+
+.letter-row.unread {
+  border-color: #fde047;
+  background: rgba(120, 53, 15, 0.45);
+}
+
+.letter-row-stamp {
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.letter-preview {
+  color: #cbd5e1;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.letter-card {
+  background: #fef9c3;
+  color: #1e293b;
+  border: 2px solid #eab308;
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.letter-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px dashed #ca8a04;
+  padding-bottom: 6px;
+}
+
+.letter-stamp {
+  font-size: 20px;
+  background: #fef3c7;
+  border: 1.5px solid #d97706;
+  border-radius: 5px;
+  padding: 2px 5px;
+}
+
+.letter-sender {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+}
+
+.letter-sender span {
+  font-size: 10px;
+  color: #64748b;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.letter-body {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.letter-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.stamp-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stamp-label {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-right: 2px;
+}
+
+.letter-textarea {
+  width: 100%;
+  resize: none;
+  font-family: inherit;
+  line-height: 1.4;
+}
+
+.compose-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.feedback-text {
+  font-size: 11px;
+}
+
+.feedback-text.ok {
+  color: #4ade80;
+}
+
+.feedback-text.err {
+  color: #fca5a5;
+}
+

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { ScheduleItem, TinyTreeBridge } from '@shared/types'
+import type { Letter, MailboxProfile, MailboxState, ScheduleItem, TinyTreeBridge } from '@shared/types'
 
 const bridge: TinyTreeBridge = {
   setIgnoreMouseEvents: (ignore: boolean) => {
@@ -18,11 +18,27 @@ const bridge: TinyTreeBridge = {
       ipcRenderer.removeListener('overlay:toggle-schedules', listener)
     }
   },
+  onToggleMailbox: (callback: () => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('overlay:toggle-mailbox', listener)
+    return () => {
+      ipcRenderer.removeListener('overlay:toggle-mailbox', listener)
+    }
+  },
   getSchedules: (): Promise<ScheduleItem[]> => {
     return ipcRenderer.invoke('schedules:get')
   },
   saveSchedules: (items: ScheduleItem[]): Promise<ScheduleItem[]> => {
     return ipcRenderer.invoke('schedules:save', items)
+  },
+  getMailboxState: (): Promise<MailboxState> => {
+    return ipcRenderer.invoke('mailbox:get')
+  },
+  saveMailboxProfile: (profile: MailboxProfile): Promise<MailboxProfile> => {
+    return ipcRenderer.invoke('mailbox:save-profile', profile)
+  },
+  saveLetters: (letters: Letter[]): Promise<Letter[]> => {
+    return ipcRenderer.invoke('mailbox:save-letters', letters)
   },
   getPlatform: () => process.platform
 }

@@ -8,7 +8,9 @@ import {
 } from 'react'
 import { evaluateScene, formatScheduleCountdown } from '@shared/timeEngine'
 import type { ScheduleItem } from '@shared/types'
+import { MailboxPopover } from './components/MailboxPopover'
 import { SchedulePopover } from './components/SchedulePopover'
+import { useMailbox } from './hooks/useMailbox'
 import {
   createSnowflakes,
   getHoverZone,
@@ -37,6 +39,8 @@ const TIME_PRESETS: readonly TimePreset[] = [
   { label: '22:00 ❄️', minutes: 22 * 60 }
 ]
 
+type ActivePanel = 'none' | 'schedules' | 'mailbox' | 'time'
+
 function makeDateAtMinutes(base: Date, minutes: number | null): Date {
   if (minutes === null) return base
   const d = new Date(base)
@@ -64,12 +68,16 @@ export function App() {
   const [realNow, setRealNow] = useState<Date>(() => new Date())
   const [simulatedMinutes, setSimulatedMinutes] = useState<number | null>(null)
   const [schedules, setSchedules] = useState<ScheduleItem[]>([])
-  const [showSchedules, setShowSchedules] = useState(false)
-  const [showTimeBar, setShowTimeBar] = useState(false)
+  const [activePanel, setActivePanel] = useState<ActivePanel>('none')
   const [hoverZone, setHoverZone] = useState<HoverZone>('none')
   const [sceneHovered, setSceneHovered] = useState(false)
 
+  const mailbox = useMailbox()
   const isElectron = Boolean(window.tinytree)
+
+  const togglePanel = useCallback((panel: Exclude<ActivePanel, 'none'>) => {
+    setActivePanel((prev) => (prev === panel ? 'none' : panel))
+  }, [])
 
   // Hydrate schedules from Electron JSON store or browser localStorage
   useEffect(() => {
@@ -88,13 +96,16 @@ export function App() {
     }
   }, [])
 
-  // Subscribe to tray menu schedule toggle
+  // Subscribe to tray menu toggles
   useEffect(() => {
     if (!window.tinytree) return
-    return window.tinytree.onToggleSchedules(() => {
-      setShowSchedules((prev) => !prev)
-    })
-  }, [])
+    const offSchedules = window.tinytree.onToggleSchedules(() => togglePanel('schedules'))
+    const offMailbox = window.tinytree.onToggleMailbox(() => togglePanel('mailbox'))
+    return () => {
+      offSchedules()
+      offMailbox()
+    }
+  }, [togglePanel])
 
   // Tick live clock once per second
   useEffect(() => {
@@ -159,12 +170,11 @@ export function App() {
     window.tinytree.setIgnoreMouseEvents(ignore)
   }, [])
 
-  // Keep UI clickable whenever a popover or drag is active
   useEffect(() => {
-    if (showSchedules || showTimeBar) {
+    if (activePanel !== 'none') {
       setClickThrough(false)
     }
-  }, [setClickThrough, showSchedules, showTimeBar])
+  }, [activePanel, setClickThrough])
 
   // Animation loop
   useEffect(() => {
@@ -180,7 +190,8 @@ export function App() {
           snapshot,
           flakesRef.current,
           nowMs - startMs,
-          hoverZone
+          hoverZone,
+          mailbox.unreadCount
         )
       }
       rafId = window.requestAnimationFrame(loop)
@@ -188,7 +199,7 @@ export function App() {
 
     rafId = window.requestAnimationFrame(loop)
     return () => window.cancelAnimationFrame(rafId)
-  }, [hoverZone, snapshot])
+  }, [hoverZone, mailbox.unreadCount, snapshot])
 
   const handleCanvasMouseMove = (e: ReactMouseEvent<HTMLCanvasElement>): void => {
     const canvas = canvasRef.current
@@ -204,7 +215,7 @@ export function App() {
     setHoverZone(opaque ? zone : 'none')
     setSceneHovered(opaque)
 
-    if (!showSchedules && !showTimeBar && !dragOriginRef.current) {
+    if (activePanel === 'none' && !dragOriginRef.current) {
       setClickThrough(!opaque)
     }
   }
@@ -212,18 +223,19 @@ export function App() {
   const handleCanvasMouseLeave = (): void => {
     setHoverZone('none')
     setSceneHovered(false)
-    if (!showSchedules && !showTimeBar && !dragOriginRef.current) {
+    if (activePanel === 'none' && !dragOriginRef.current) {
       setClickThrough(true)
     }
   }
 
   const handleCanvasClick = (): void => {
-    if (hoverZone === 'gifts' || hoverZone === 'tree') {
-      setShowSchedules((prev) => !prev)
+    if (hoverZone === 'mailbox') {
+      togglePanel('mailbox')
+    } else if (hoverZone === 'gifts' || hoverZone === 'tree') {
+      togglePanel('schedules')
     }
   }
 
-  // Window drag support in Electron
   const handleDragStart = (e: ReactMouseEvent<HTMLButtonElement>): void => {
     if (!window.tinytree) return
     dragOriginRef.current = { x: e.screenX, y: e.screenY }
@@ -257,11 +269,20 @@ export function App() {
         actionId: urgentItem.id
       }
     }
+    if (mailbox.unreadCount > 0 && activePanel !== 'mailbox') {
+      return {
+        kind: 'mail' as const,
+        text: `📮 새 편지 ${mailbox.unreadCount}통 도착! 클릭해서 읽기`
+      }
+    }
     if (snapshot.santaPresent) {
       return {
         kind: 'santa' as const,
         text: '🎅 호호호! 산타가 찾아왔어요!'
       }
+    }
+    if (hoverZone === 'mailbox') {
+      return { kind: 'hint' as const, text: '📮 우체통 열기 / 편지 쓰기' }
     }
     if (hoverZone === 'gifts') {
       return { kind: 'hint' as const, text: '🎁 클릭해서 일정 열기' }
@@ -284,17 +305,44 @@ export function App() {
       }
     }
     return null
-  }, [effectiveNow, hoverZone, snapshot.decorationProgress, snapshot.elvesWorking, snapshot.santaPresent, urgentItem])
+  }, [
+    activePanel,
+    effectiveNow,
+    hoverZone,
+    mailbox.unreadCount,
+    snapshot.decorationProgress,
+    snapshot.elvesWorking,
+    snapshot.santaPresent,
+    urgentItem
+  ])
+
+  const isCanvasClickable =
+    hoverZone === 'mailbox' || hoverZone === 'gifts' || hoverZone === 'tree'
 
   return (
     <main
       className={`overlay-root ${isElectron ? 'electron-mode' : 'web-preview-mode'}`}
       onMouseEnter={() => {
-        if (showSchedules || showTimeBar) setClickThrough(false)
+        if (activePanel !== 'none') setClickThrough(false)
       }}
     >
       <div className="overlay-stack">
-        {showSchedules && (
+        {activePanel === 'mailbox' && (
+          <MailboxPopover
+            profile={mailbox.profile}
+            letters={mailbox.letters}
+            unreadCount={mailbox.unreadCount}
+            connected={mailbox.connected}
+            onUpdateProfile={mailbox.updateProfile}
+            onSendLetter={mailbox.sendLetter}
+            onMarkRead={mailbox.markAsRead}
+            onDeleteLetter={mailbox.deleteLetter}
+            onSimulateIncoming={mailbox.simulateIncomingLetter}
+            onClose={() => setActivePanel('none')}
+          />
+        )}
+
+        {activePanel === 'schedules' && (
           <SchedulePopover
             now={effectiveNow}
             schedules={schedules}
@@ -302,11 +350,11 @@ export function App() {
             onAdd={handleAddSchedule}
             onAcknowledge={handleAcknowledge}
             onDelete={handleDeleteSchedule}
-            onClose={() => setShowSchedules(false)}
+            onClose={() => setActivePanel('none')}
           />
         )}
 
-        {showTimeBar && (
+        {activePanel === 'time' && (
           <section className="time-sim-panel" aria-label="시간 시뮬레이터">
             <div className="time-sim-header">
               <span>⏱ 시간 미리보기 · {snapshot.clockLabel}</span>
@@ -341,7 +389,10 @@ export function App() {
 
         <div
           className={`scene-stage ${
-            sceneHovered || showSchedules || showTimeBar || Boolean(urgentItem)
+            sceneHovered ||
+            activePanel !== 'none' ||
+            Boolean(urgentItem) ||
+            mailbox.unreadCount > 0
               ? 'controls-visible'
               : ''
           }`}
@@ -352,14 +403,20 @@ export function App() {
               onClick={() => {
                 if (hoverBubble.kind === 'urgent' && hoverBubble.actionId) {
                   handleAcknowledge(hoverBubble.actionId)
+                } else if (hoverBubble.kind === 'mail') {
+                  setActivePanel('mailbox')
                 }
               }}
               onMouseEnter={() => setClickThrough(false)}
-              role={hoverBubble.kind === 'urgent' ? 'button' : undefined}
-              title={hoverBubble.kind === 'urgent' ? '클릭하여 알림 확인' : undefined}
+              role={
+                hoverBubble.kind === 'urgent' || hoverBubble.kind === 'mail'
+                  ? 'button'
+                  : undefined
+              }
             >
               <span>{hoverBubble.text}</span>
               {hoverBubble.kind === 'urgent' && <span className="ack-pill">확인</span>}
+              {hoverBubble.kind === 'mail' && <span className="ack-pill">열기</span>}
             </div>
           )}
 
@@ -371,9 +428,7 @@ export function App() {
               width: PIXEL_WIDTH * PIXEL_SCALE,
               height: PIXEL_HEIGHT * PIXEL_SCALE
             }}
-            className={`pixel-canvas ${
-              hoverZone === 'gifts' || hoverZone === 'tree' ? 'clickable' : ''
-            }`}
+            className={`pixel-canvas ${isCanvasClickable ? 'clickable' : ''}`}
             onMouseMove={handleCanvasMouseMove}
             onMouseLeave={handleCanvasMouseLeave}
             onClick={handleCanvasClick}
@@ -395,18 +450,30 @@ export function App() {
             )}
             <button
               type="button"
-              className={`ctrl-pill ${showSchedules ? 'active' : ''} ${
+              className={`ctrl-pill ${activePanel === 'mailbox' ? 'active' : ''} ${
+                mailbox.unreadCount > 0 ? 'mail-alert' : ''
+              }`}
+              onClick={() => togglePanel('mailbox')}
+              title="우체통 열기"
+            >
+              📮 {mailbox.unreadCount > 0 ? mailbox.unreadCount : ''}
+            </button>
+            <button
+              type="button"
+              className={`ctrl-pill ${activePanel === 'schedules' ? 'active' : ''} ${
                 urgentItem ? 'alerting' : ''
               }`}
-              onClick={() => setShowSchedules((prev) => !prev)}
+              onClick={() => togglePanel('schedules')}
               title="일정 관리"
             >
               📅 {schedules.length > 0 ? schedules.length : ''}
             </button>
             <button
               type="button"
-              className={`ctrl-pill ${showTimeBar || simulatedMinutes !== null ? 'active' : ''}`}
-              onClick={() => setShowTimeBar((prev) => !prev)}
+              className={`ctrl-pill ${
+                activePanel === 'time' || simulatedMinutes !== null ? 'active' : ''
+              }`}
+              onClick={() => togglePanel('time')}
               title="시간 시뮬레이터"
             >
               ⏱ {snapshot.clockLabel}

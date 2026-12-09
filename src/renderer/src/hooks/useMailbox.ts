@@ -1,0 +1,358 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  createDefaultProfile,
+  isValidMailboxCode,
+  normalizeMailboxCode
+} from '@shared/mailboxCode'
+import type {
+  Letter,
+  LetterStamp,
+  MailboxProfile,
+  MailboxState,
+  PostOfficeServerEvent
+} from '@shared/types'
+
+const LOCAL_MAILBOX_KEY = 'tinytree:mailbox'
+
+const SAMPLE_LETTERS: Array<{ fromNickname: string; fromCode: string; stamp: LetterStamp; body: string }> = [
+  {
+    fromNickname: '산타요정 민지',
+    fromCode: 'TREE-7M2K',
+    stamp: 'santa',
+    body: '메리 크리스마스! 오늘 하루도 수고 많았어 🎄 퇴근 전에 따뜻한 코코아 한 잔 꼭 마셔!'
+  },
+  {
+    fromNickname: '루돌프 팀장',
+    fromCode: 'TREE-4R9P',
+    stamp: 'rudolph',
+    body: '눈 내리는 거 봤어? 트리 전구 너무 예쁘다 ✨ 이따가 저녁에 잠깐 수다 떨자!'
+  },
+  {
+    fromNickname: '눈사람 지훈',
+    fromCode: 'TREE-8S5Q',
+    stamp: 'snowman',
+    body: '올해 같이 고생해서 고마워! 내년에도 재밌는 거 많이 만들자 ⛄'
+  }
+]
+
+function loadLocalMailbox(): MailboxState {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_MAILBOX_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<MailboxState>
+      if (parsed.profile?.myCode) {
+        return {
+          profile: {
+            ...createDefaultProfile(),
+            ...parsed.profile,
+            friends: Array.isArray(parsed.profile.friends) ? parsed.profile.friends : []
+          },
+          letters: Array.isArray(parsed.letters) ? parsed.letters : []
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  const initial: MailboxState = { profile: createDefaultProfile(), letters: [] }
+  try {
+    window.localStorage.setItem(LOCAL_MAILBOX_KEY, JSON.stringify(initial))
+  } catch {
+    // ignore
+  }
+  return initial
+}
+
+function toWsUrl(httpUrl: string, code: string): string {
+  const clean = httpUrl.replace(/\/+$/, '')
+  const wsBase = clean.startsWith('https://')
+    ? clean.replace(/^https:\/\//, 'wss://')
+    : clean.replace(/^http:\/\//, 'ws://')
+  return `${wsBase}?code=${encodeURIComponent(code)}`
+}
+
+function mergeLetters(existing: Letter[], incoming: Letter[]): Letter[] {
+  const byId = new Map<string, Letter>()
+  for (const l of existing) byId.set(l.id, l)
+  for (const l of incoming) {
+    const prev = byId.get(l.id)
+    byId.set(l.id, prev ? { ...prev, ...l, readAt: prev.readAt ?? l.readAt } : l)
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime()
+  )
+}
+
+export interface UseMailboxResult {
+  profile: MailboxProfile
+  letters: Letter[]
+  unreadCount: number
+  connected: boolean
+  updateProfile: (patch: Partial<MailboxProfile>) => void
+  sendLetter: (
+    toCode: string,
+    body: string,
+    stamp: LetterStamp
+  ) => Promise<{ ok: boolean; message: string }>
+  markAsRead: (letterId: string) => void
+  deleteLetter: (letterId: string) => void
+  simulateIncomingLetter: () => void
+}
+
+export function useMailbox(): UseMailboxResult {
+  const [profile, setProfile] = useState<MailboxProfile>(() => createDefaultProfile())
+  const [letters, setLetters] = useState<Letter[]>([])
+  const [hydrated, setHydrated] = useState(false)
+  const [connected, setConnected] = useState(false)
+  const sampleIdxRef = useRef(0)
+
+  const persistProfile = useCallback((next: MailboxProfile) => {
+    setProfile(next)
+    if (window.tinytree) {
+      void window.tinytree.saveMailboxProfile(next)
+    } else {
+      const current = loadLocalMailbox()
+      window.localStorage.setItem(
+        LOCAL_MAILBOX_KEY,
+        JSON.stringify({ ...current, profile: next })
+      )
+    }
+  }, [])
+
+  const persistLetters = useCallback((updater: (prev: Letter[]) => Letter[]) => {
+    setLetters((prev) => {
+      const next = updater(prev)
+      if (window.tinytree) {
+        void window.tinytree.saveLetters(next)
+      } else {
+        const current = loadLocalMailbox()
+        window.localStorage.setItem(
+          LOCAL_MAILBOX_KEY,
+          JSON.stringify({ ...current, letters: next })
+        )
+      }
+      return next
+    })
+  }, [])
+
+  // Initial hydrate
+  useEffect(() => {
+    let active = true
+    const load = async (): Promise<void> => {
+      const state = window.tinytree
+        ? await window.tinytree.getMailboxState()
+        : loadLocalMailbox()
+      if (!active) return
+      setProfile(state.profile)
+      setLetters(state.letters)
+      setHydrated(true)
+    }
+    void load()
+    return () => {
+      active = false
+    }
+  }, [])
+
+  // Connect WebSocket & sync inbox with Post Office server
+  useEffect(() => {
+    if (!hydrated || !profile.serverUrl || !isValidMailboxCode(profile.myCode)) return
+
+    let closed = false
+    let ws: WebSocket | null = null
+    let retryTimer: number | null = null
+
+    const syncInbox = async (): Promise<void> => {
+      try {
+        const base = profile.serverUrl.replace(/\/+$/, '')
+        const res = await fetch(
+          `${base}/api/letters?code=${encodeURIComponent(profile.myCode)}`
+        )
+        if (!res.ok) return
+        const data = (await res.json()) as { letters?: Letter[] }
+        if (Array.isArray(data.letters) && !closed) {
+          persistLetters((prev) => mergeLetters(prev, data.letters!))
+        }
+      } catch {
+        // Server offline -> remain cleanly in local mode
+      }
+    }
+
+    const connect = (): void => {
+      if (closed) return
+      try {
+        ws = new WebSocket(toWsUrl(profile.serverUrl, profile.myCode))
+      } catch {
+        setConnected(false)
+        return
+      }
+
+      ws.onopen = () => {
+        if (closed) return
+        setConnected(true)
+        void syncInbox()
+      }
+
+      ws.onmessage = (ev) => {
+        try {
+          const event = JSON.parse(String(ev.data)) as PostOfficeServerEvent
+          if (event.type === 'letter:new') {
+            persistLetters((prev) => mergeLetters(prev, [event.letter]))
+          } else if (event.type === 'letter:read') {
+            persistLetters((prev) =>
+              prev.map((l) =>
+                l.id === event.letterId ? { ...l, readAt: event.readAt } : l
+              )
+            )
+          }
+        } catch {
+          // ignore malformed event
+        }
+      }
+
+      ws.onclose = () => {
+        if (closed) return
+        setConnected(false)
+        retryTimer = window.setTimeout(connect, 5000)
+      }
+
+      ws.onerror = () => {
+        ws?.close()
+      }
+    }
+
+    connect()
+
+    return () => {
+      closed = true
+      if (retryTimer !== null) window.clearTimeout(retryTimer)
+      ws?.close()
+    }
+  }, [hydrated, persistLetters, profile.myCode, profile.serverUrl])
+
+  const updateProfile = useCallback(
+    (patch: Partial<MailboxProfile>) => {
+      persistProfile({ ...profile, ...patch })
+    },
+    [persistProfile, profile]
+  )
+
+  const sendLetter = useCallback(
+    async (
+      rawToCode: string,
+      rawBody: string,
+      stamp: LetterStamp
+    ): Promise<{ ok: boolean; message: string }> => {
+      const toCode = normalizeMailboxCode(rawToCode)
+      const body = rawBody.trim()
+      if (!isValidMailboxCode(toCode)) {
+        return { ok: false, message: '코드 형식을 확인해 주세요 (예: TREE-4K9M)' }
+      }
+      if (!body) {
+        return { ok: false, message: '편지 내용을 입력해 주세요' }
+      }
+
+      // Save recipient in recent friends list automatically
+      if (toCode !== profile.myCode && !profile.friends.some((f) => f.code === toCode)) {
+        persistProfile({
+          ...profile,
+          friends: [{ code: toCode, nickname: toCode }, ...profile.friends].slice(0, 8)
+        })
+      }
+
+      try {
+        const base = profile.serverUrl.replace(/\/+$/, '')
+        const res = await fetch(`${base}/api/letters`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fromCode: profile.myCode,
+            fromNickname: profile.nickname,
+            toCode,
+            body,
+            stamp
+          })
+        })
+        if (!res.ok) {
+          const errData = (await res.json().catch(() => ({}))) as { error?: string }
+          return { ok: false, message: errData.error ?? '전송에 실패했어요' }
+        }
+        return { ok: true, message: `${toCode} 우체통으로 편지를 보냈어요!` }
+      } catch {
+        // Offline local loopback if sending to self so users can test without server
+        if (toCode === profile.myCode) {
+          const localLetter: Letter = {
+            id: `local-${Date.now()}`,
+            fromCode: profile.myCode,
+            fromNickname: profile.nickname,
+            toCode,
+            body,
+            stamp,
+            sentAt: new Date().toISOString()
+          }
+          persistLetters((prev) => mergeLetters(prev, [localLetter]))
+          return { ok: true, message: '로컬 우체통에 편지가 도착했어요!' }
+        }
+        return {
+          ok: false,
+          message: '우체국 서버에 연결할 수 없어요 (pnpm server:start 실행 필요)'
+        }
+      }
+    },
+    [persistLetters, persistProfile, profile]
+  )
+
+  const markAsRead = useCallback(
+    (letterId: string) => {
+      const nowIso = new Date().toISOString()
+      persistLetters((prev) =>
+        prev.map((l) => (l.id === letterId && !l.readAt ? { ...l, readAt: nowIso } : l))
+      )
+      if (connected) {
+        const base = profile.serverUrl.replace(/\/+$/, '')
+        void fetch(`${base}/api/letters/${encodeURIComponent(letterId)}/read`, {
+          method: 'POST'
+        }).catch(() => undefined)
+      }
+    },
+    [connected, persistLetters, profile.serverUrl]
+  )
+
+  const deleteLetter = useCallback(
+    (letterId: string) => {
+      persistLetters((prev) => prev.filter((l) => l.id !== letterId))
+    },
+    [persistLetters]
+  )
+
+  const simulateIncomingLetter = useCallback(() => {
+    const sample = SAMPLE_LETTERS[sampleIdxRef.current % SAMPLE_LETTERS.length]
+    sampleIdxRef.current += 1
+    const letter: Letter = {
+      id: `demo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      fromCode: sample.fromCode,
+      fromNickname: sample.fromNickname,
+      toCode: profile.myCode,
+      body: sample.body,
+      stamp: sample.stamp,
+      sentAt: new Date().toISOString()
+    }
+    persistLetters((prev) => mergeLetters(prev, [letter]))
+  }, [persistLetters, profile.myCode])
+
+  const unreadCount = useMemo(
+    () => letters.filter((l) => !l.readAt).length,
+    [letters]
+  )
+
+  return {
+    profile,
+    letters,
+    unreadCount,
+    connected,
+    updateProfile,
+    sendLetter,
+    markAsRead,
+    deleteLetter,
+    simulateIncomingLetter
+  }
+}

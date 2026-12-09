@@ -5,9 +5,12 @@ import {
   ELF_GREEN_B,
   ELF_RED_A,
   ELF_RED_B,
+  ENVELOPE_SPRITE,
   GIFT_PLUM,
   GIFT_RED,
   GIFT_TEAL,
+  MAILBOX_IDLE,
+  MAILBOX_UNREAD,
   PALETTE,
   RUDOLPH_HOP,
   RUDOLPH_IDLE,
@@ -23,7 +26,15 @@ export const PIXEL_WIDTH = 160
 export const PIXEL_HEIGHT = 124
 export const PIXEL_SCALE = 2
 
-export type HoverZone = 'none' | 'tree' | 'gifts' | 'santa' | 'rudolph' | 'snowman' | 'elf'
+export type HoverZone =
+  | 'none'
+  | 'tree'
+  | 'gifts'
+  | 'mailbox'
+  | 'santa'
+  | 'rudolph'
+  | 'snowman'
+  | 'elf'
 
 interface Snowflake {
   x: number
@@ -447,7 +458,49 @@ function drawRudolph(ctx: CanvasRenderingContext2D, snapshot: SceneSnapshot, ela
 
 function drawSnowman(ctx: CanvasRenderingContext2D, elapsedMs: number): void {
   const waveCycle = Math.floor(elapsedMs / 650) % 5 === 0
-  drawSprite(ctx, waveCycle ? SNOWMAN_WAVE : SNOWMAN_IDLE, PALETTE, 14, 96)
+  drawSprite(ctx, waveCycle ? SNOWMAN_WAVE : SNOWMAN_IDLE, PALETTE, 8, 96)
+}
+
+function drawMailbox(
+  ctx: CanvasRenderingContext2D,
+  unreadCount: number,
+  hovered: boolean,
+  elapsedMs: number
+): void {
+  const mx = 26
+  const my = 97
+  const hasUnread = unreadCount > 0
+  const blinkOn = Math.floor(elapsedMs / 360) % 2 === 0
+
+  drawSprite(ctx, hasUnread ? MAILBOX_UNREAD : MAILBOX_IDLE, PALETTE, mx, my)
+
+  // Blinking golden beacon on mailbox & floating envelope when unread letters exist
+  if (hasUnread) {
+    if (blinkOn) {
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.45)'
+      ctx.fillRect(mx + 2, my + 4, 5, 5)
+      ctx.fillStyle = '#fef08a'
+      ctx.fillRect(mx + 4, my + 6, 1, 1)
+    }
+
+    const bobY = my - 10 + Math.round(Math.sin(elapsedMs / 240) * 1.5)
+    if (blinkOn) {
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.35)'
+      ctx.fillRect(mx, bobY - 1, 11, 9)
+    }
+    drawSprite(ctx, ENVELOPE_SPRITE, PALETTE, mx + 1, bobY)
+
+    // Tiny blinking sparkle pixels beside the floating envelope
+    if (blinkOn) {
+      ctx.fillStyle = '#fde047'
+      ctx.fillRect(mx - 1, bobY + 1, 1, 1)
+      ctx.fillRect(mx + 11, bobY + 4, 1, 1)
+    }
+  } else if (hovered) {
+    // Subtle hover highlight on mailbox slot
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.35)'
+    ctx.fillRect(mx + 1, my + 4, 9, 5)
+  }
 }
 
 function drawSnow(
@@ -474,7 +527,8 @@ export function renderTinyTreeScene(
   snapshot: SceneSnapshot,
   flakes: Snowflake[],
   elapsedMs: number,
-  hoverZone: HoverZone
+  hoverZone: HoverZone,
+  unreadLetterCount = 0
 ): void {
   ctx.imageSmoothingEnabled = false
   ctx.clearRect(0, 0, PIXEL_WIDTH, PIXEL_HEIGHT)
@@ -482,8 +536,11 @@ export function renderTinyTreeScene(
   // Ground snow bank
   drawSnowGround(ctx)
 
-  // Background-layer snowman on the left
+  // Background-layer snowman on the far left
   drawSnowman(ctx, elapsedMs)
+
+  // Snowy crimson mailbox beside snowman
+  drawMailbox(ctx, unreadLetterCount, hoverZone === 'mailbox', elapsedMs)
 
   // Centerpiece Christmas Tree + progressive ornaments + star
   drawTree(ctx, snapshot.decorationProgress, elapsedMs)
@@ -512,7 +569,10 @@ export function renderTinyTreeScene(
 }
 
 export function getHoverZone(pixelX: number, pixelY: number, santaPresent: boolean): HoverZone {
-  if (santaPresent && pixelX >= 24 && pixelX <= 52 && pixelY >= 90 && pixelY <= 116) {
+  if (pixelX >= 24 && pixelX <= 40 && pixelY >= 84 && pixelY <= 116) {
+    return 'mailbox'
+  }
+  if (santaPresent && pixelX >= 28 && pixelX <= 54 && pixelY >= 90 && pixelY <= 116) {
     return 'santa'
   }
   if (pixelX >= 54 && pixelX <= 102 && pixelY >= 102 && pixelY <= 116) {
@@ -521,7 +581,7 @@ export function getHoverZone(pixelX: number, pixelY: number, santaPresent: boole
   if (pixelX >= 120 && pixelX <= 145 && pixelY >= 90 && pixelY <= 116) {
     return 'rudolph'
   }
-  if (pixelX >= 12 && pixelX <= 32 && pixelY >= 94 && pixelY <= 116) {
+  if (pixelX >= 6 && pixelX <= 24 && pixelY >= 94 && pixelY <= 116) {
     return 'snowman'
   }
   if (pixelX >= 52 && pixelX <= 108 && pixelY >= 15 && pixelY <= 105) {

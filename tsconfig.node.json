@@ -18,6 +18,7 @@
     "electron.vite.config.ts",
     "vite.web.config.ts",
     "vitest.config.ts",
+    "server/**/*",
     "src/main/**/*",
     "src/preload/**/*",
     "src/shared/**/*"

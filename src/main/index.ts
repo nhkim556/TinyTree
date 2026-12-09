@@ -1,14 +1,16 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, Tray } from 'electron'
 import { join } from 'path'
-import type { ScheduleItem } from '@shared/types'
+import type { Letter, MailboxProfile, ScheduleItem } from '@shared/types'
+import { MailboxStore } from './mailboxStore'
 import { ScheduleStore } from './scheduleStore'
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let scheduleStore: ScheduleStore | null = null
+let mailboxStore: MailboxStore | null = null
 
 const OVERLAY_WIDTH = 380
-const OVERLAY_HEIGHT = 440
+const OVERLAY_HEIGHT = 480
 
 function getDefaultPosition(): { x: number; y: number } {
   const { workArea } = screen.getPrimaryDisplay()
@@ -62,6 +64,14 @@ function createTray(): void {
   }
 
   const menu = Menu.buildFromTemplate([
+    {
+      label: '우체통 열기/닫기',
+      click: () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return
+        if (!mainWindow.isVisible()) mainWindow.show()
+        mainWindow.webContents.send('overlay:toggle-mailbox')
+      }
+    },
     {
       label: '일정 관리 열기/닫기',
       click: () => {
@@ -126,10 +136,24 @@ function registerIpc(): void {
   ipcMain.handle('schedules:save', (_event, items: ScheduleItem[]) => {
     return scheduleStore?.write(items) ?? items
   })
+
+  ipcMain.handle('mailbox:get', () => {
+    return mailboxStore?.read()
+  })
+
+  ipcMain.handle('mailbox:save-profile', (_event, profile: MailboxProfile) => {
+    return mailboxStore?.saveProfile(profile) ?? profile
+  })
+
+  ipcMain.handle('mailbox:save-letters', (_event, letters: Letter[]) => {
+    return mailboxStore?.saveLetters(letters) ?? letters
+  })
 }
 
 app.whenReady().then(() => {
-  scheduleStore = new ScheduleStore(app.getPath('userData'))
+  const userDataDir = app.getPath('userData')
+  scheduleStore = new ScheduleStore(userDataDir)
+  mailboxStore = new MailboxStore(userDataDir)
   registerIpc()
   mainWindow = createOverlayWindow()
 
