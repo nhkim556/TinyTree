@@ -24,3 +24,9 @@ pnpm build          # Electron 프로덕션 번들 빌드
 pnpm dist:mac       # macOS (.dmg / .zip) 패키징
 pnpm dist:win       # Windows (.exe / portable) 패키징
 ```
+
+## 우체국 서버 무료 배포 (Render 1-Click)
+1. [Render](https://render.com) 로그인 → **New +** → **Blueprint** 선택
+2. `nhkim556/TinyXmas` 저장소 연결 (`render.yaml` + `Dockerfile` 자동 인식)
+3. 배포 완료 후 발급된 주소(예: `https://tinyxmas-postoffice.onrender.com`)를 TinyXmas 앱 우체통 `⚙` 설정의 **서버 주소**에 입력 (또는 기본 주소로 코드에 반영 후 재빌드)
+

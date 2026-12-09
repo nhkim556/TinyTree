@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: tinyxmas-postoffice
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: TINYXMAS_POST_DATA
+        value: /app/data/post-data.json

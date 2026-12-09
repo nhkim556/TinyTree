@@ -108,10 +108,11 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
     const reqUrl = new URL(req.url ?? '/', 'http://localhost')
     const pathname = reqUrl.pathname
 
-    if (req.method === 'GET' && pathname === '/health') {
+    if (req.method === 'GET' && (pathname === '/' || pathname === '/health')) {
       let connectedClients = 0
       for (const set of socketsByCode.values()) connectedClients += set.size
       sendJson(res, 200, {
+        service: 'TinyXmas PostOffice',
         ok: true,
         clients: connectedClients,
         letters: letters.length
@@ -198,6 +199,14 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
   })
 
   const wss = new WebSocketServer({ server })
+  const heartbeat = setInterval(() => {
+    for (const client of wss.clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        client.ping()
+      }
+    }
+  }, 30_000)
+  heartbeat.unref()
 
   wss.on('connection', (ws, req) => {
     const reqUrl = new URL(req.url ?? '/', 'http://localhost')
@@ -246,6 +255,7 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
       }),
     close: () =>
       new Promise((resolve, reject) => {
+        clearInterval(heartbeat)
         for (const client of wss.clients) {
           client.terminate()
         }
