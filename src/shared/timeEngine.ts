@@ -1,5 +1,6 @@
 import type {
   LightMode,
+  RareVisitorWindow,
   SceneSnapshot,
   ScheduleItem,
   ThemeId,
@@ -22,6 +23,54 @@ export const DEFAULT_CONFIG: TinyTreeConfig = {
   santaWindows: [
     { hour: 11, minute: 0, durationMinutes: 15 },
     { hour: 17, minute: 0, durationMinutes: 15 }
+  ]
+}
+
+export function hashSeed(input: string): number {
+  let h = 2166136261 >>> 0
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/**
+ * Generates 2 random non-overlapping 15-minute Santa visits strictly between 09:00 and 19:00
+ * for the given local calendar date and user seed.
+ */
+export function generateDailySantaWindows(date: Date, seed = 0): RareVisitorWindow[] {
+  const dayKey =
+    date.getFullYear() * 10_000 + (date.getMonth() + 1) * 100 + date.getDate()
+  const rand = mulberry32((dayKey ^ (seed * 2654435761)) >>> 0)
+  const durationMinutes = 15
+
+  // Visit 1: 09:00 (540) .. 13:30 (810) -> finishes by 13:45
+  const morningStart = 540 + Math.floor(rand() * (810 - 540 + 1))
+  // Visit 2: 14:00 (840) .. 18:45 (1125) -> finishes by 19:00
+  const afternoonStart = 840 + Math.floor(rand() * (1125 - 840 + 1))
+
+  return [
+    {
+      hour: Math.floor(morningStart / 60),
+      minute: morningStart % 60,
+      durationMinutes
+    },
+    {
+      hour: Math.floor(afternoonStart / 60),
+      minute: afternoonStart % 60,
+      durationMinutes
+    }
   ]
 }
 

@@ -101,6 +101,7 @@ export interface UseMailboxResult {
     body: string,
     stamp: LetterStamp
   ) => Promise<{ ok: boolean; message: string }>
+  sendAnonymousCheer: (presetId: string) => Promise<{ ok: boolean; message: string }>
   markAsRead: (letterId: string) => void
   deleteLetter: (letterId: string) => void
   simulateIncomingLetter: () => void
@@ -113,17 +114,27 @@ export function useMailbox(): UseMailboxResult {
   const [connected, setConnected] = useState(false)
   const sampleIdxRef = useRef(0)
 
-  const persistProfile = useCallback((next: MailboxProfile) => {
-    setProfile(next)
-    if (window.tinytree) {
-      void window.tinytree.saveMailboxProfile(next)
-    } else {
-      const current = loadLocalMailbox()
-      window.localStorage.setItem(
-        LOCAL_MAILBOX_KEY,
-        JSON.stringify({ ...current, profile: next })
-      )
-    }
+  const effectiveServerUrl = profile.serverUrl.trim() || DEFAULT_POST_SERVER_URL
+  const acceptAnonymous = profile.acceptAnonymous !== false
+  const acceptAnonymousRef = useRef(acceptAnonymous)
+  useEffect(() => {
+    acceptAnonymousRef.current = acceptAnonymous
+  }, [acceptAnonymous])
+
+  const persistProfile = useCallback((updater: (prev: MailboxProfile) => MailboxProfile) => {
+    setProfile((prev) => {
+      const next = updater(prev)
+      if (window.tinytree) {
+        void window.tinytree.saveMailboxProfile(next)
+      } else {
+        const current = loadLocalMailbox()
+        window.localStorage.setItem(
+          LOCAL_MAILBOX_KEY,
+          JSON.stringify({ ...current, profile: next })
+        )
+      }
+      return next
+    })
   }, [])
 
   const persistLetters = useCallback((updater: (prev: Letter[]) => Letter[]) => {
@@ -162,7 +173,7 @@ export function useMailbox(): UseMailboxResult {
 
   // Connect WebSocket & sync inbox with Post Office server
   useEffect(() => {
-    if (!hydrated || !profile.serverUrl || !isValidMailboxCode(profile.myCode)) return
+    if (!hydrated || !effectiveServerUrl || !isValidMailboxCode(profile.myCode)) return
 
     let closed = false
     let ws: WebSocket | null = null
@@ -170,14 +181,18 @@ export function useMailbox(): UseMailboxResult {
 
     const syncInbox = async (): Promise<void> => {
       try {
-        const base = profile.serverUrl.replace(/\/+$/, '')
+        const base = effectiveServerUrl.replace(/\/+$/, '')
+        const includeAnon = acceptAnonymousRef.current ? 'true' : 'false'
         const res = await fetch(
-          `${base}/api/letters?code=${encodeURIComponent(profile.myCode)}`
+          `${base}/api/letters?code=${encodeURIComponent(profile.myCode)}&includeAnonymous=${includeAnon}`
         )
         if (!res.ok) return
         const data = (await res.json()) as { letters?: Letter[] }
         if (Array.isArray(data.letters) && !closed) {
-          persistLetters((prev) => mergeLetters(prev, data.letters!))
+          const filtered = acceptAnonymousRef.current
+            ? data.letters
+            : data.letters.filter((l) => !l.isAnonymous)
+          persistLetters((prev) => mergeLetters(prev, filtered))
         }
       } catch {
         // Server offline -> remain cleanly in local mode
@@ -187,7 +202,7 @@ export function useMailbox(): UseMailboxResult {
     const connect = (): void => {
       if (closed) return
       try {
-        ws = new WebSocket(toWsUrl(profile.serverUrl, profile.myCode))
+        ws = new WebSocket(toWsUrl(effectiveServerUrl, profile.myCode))
       } catch {
         setConnected(false)
         return
@@ -203,6 +218,7 @@ export function useMailbox(): UseMailboxResult {
         try {
           const event = JSON.parse(String(ev.data)) as PostOfficeServerEvent
           if (event.type === 'letter:new') {
+            if (event.letter.isAnonymous && !acceptAnonymousRef.current) return
             persistLetters((prev) => mergeLetters(prev, [event.letter]))
           } else if (event.type === 'letter:read') {
             persistLetters((prev) =>
@@ -234,13 +250,13 @@ export function useMailbox(): UseMailboxResult {
       if (retryTimer !== null) window.clearTimeout(retryTimer)
       ws?.close()
     }
-  }, [hydrated, persistLetters, profile.myCode, profile.serverUrl])
+  }, [effectiveServerUrl, hydrated, persistLetters, profile.myCode])
 
   const updateProfile = useCallback(
     (patch: Partial<MailboxProfile>) => {
-      persistProfile({ ...profile, ...patch })
+      persistProfile((prev) => ({ ...prev, ...patch }))
     },
-    [persistProfile, profile]
+    [persistProfile]
   )
 
   const sendLetter = useCallback(
@@ -260,14 +276,14 @@ export function useMailbox(): UseMailboxResult {
 
       // Save recipient in recent friends list automatically
       if (toCode !== profile.myCode && !profile.friends.some((f) => f.code === toCode)) {
-        persistProfile({
-          ...profile,
-          friends: [{ code: toCode, nickname: toCode }, ...profile.friends].slice(0, 8)
-        })
+        persistProfile((prev) => ({
+          ...prev,
+          friends: [{ code: toCode, nickname: toCode }, ...prev.friends].slice(0, 8)
+        }))
       }
 
       try {
-        const base = profile.serverUrl.replace(/\/+$/, '')
+        const base = effectiveServerUrl.replace(/\/+$/, '')
         const res = await fetch(`${base}/api/letters`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -301,11 +317,52 @@ export function useMailbox(): UseMailboxResult {
         }
         return {
           ok: false,
-          message: '우체국 서버에 연결할 수 없어요 (pnpm server:start 실행 필요)'
+          message: '우체국 서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요'
         }
       }
     },
-    [persistLetters, persistProfile, profile]
+    [effectiveServerUrl, persistLetters, persistProfile, profile.friends, profile.myCode, profile.nickname]
+  )
+
+  const sendAnonymousCheer = useCallback(
+    async (presetId: string): Promise<{ ok: boolean; message: string }> => {
+      try {
+        const base = effectiveServerUrl.replace(/\/+$/, '')
+        const res = await fetch(`${base}/api/letters/anonymous`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fromCode: profile.myCode,
+            presetId
+          })
+        })
+        if (res.status === 404) {
+          return {
+            ok: false,
+            message: '우체국 서버 업데이트 후 익명 응원을 보낼 수 있어요'
+          }
+        }
+        if (!res.ok) {
+          const errData = (await res.json().catch(() => ({}))) as { error?: string }
+          return { ok: false, message: errData.error ?? '익명 응원 전송에 실패했어요' }
+        }
+        const data = (await res.json()) as { deliveredOnlineCount?: number }
+        const count = data.deliveredOnlineCount ?? 0
+        return {
+          ok: true,
+          message:
+            count > 0
+              ? `접속 중인 이웃 ${count}명에게 익명 응원을 보냈어요! 💌`
+              : 'TinyTree 이웃들의 우체통으로 익명 응원을 띄워 보냈어요! 💌'
+        }
+      } catch {
+        return {
+          ok: false,
+          message: '우체국 서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요'
+        }
+      }
+    },
+    [effectiveServerUrl, profile.myCode]
   )
 
   const markAsRead = useCallback(
@@ -315,13 +372,13 @@ export function useMailbox(): UseMailboxResult {
         prev.map((l) => (l.id === letterId && !l.readAt ? { ...l, readAt: nowIso } : l))
       )
       if (connected) {
-        const base = profile.serverUrl.replace(/\/+$/, '')
+        const base = effectiveServerUrl.replace(/\/+$/, '')
         void fetch(`${base}/api/letters/${encodeURIComponent(letterId)}/read`, {
           method: 'POST'
         }).catch(() => undefined)
       }
     },
-    [connected, persistLetters, profile.serverUrl]
+    [connected, effectiveServerUrl, persistLetters]
   )
 
   const deleteLetter = useCallback(
@@ -358,6 +415,7 @@ export function useMailbox(): UseMailboxResult {
     connected,
     updateProfile,
     sendLetter,
+    sendAnonymousCheer,
     markAsRead,
     deleteLetter,
     simulateIncomingLetter

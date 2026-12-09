@@ -80,6 +80,15 @@ export interface Letter {
   stamp: LetterStamp
   sentAt: string
   readAt?: string
+  /** True for anonymous preset cheer letters broadcast to all TinyTree users */
+  isAnonymous?: boolean
+}
+
+export interface AnonymousLetterPreset {
+  id: string
+  stamp: LetterStamp
+  shortLabel: string
+  body: string
 }
 
 export interface FriendContact {
@@ -92,6 +101,8 @@ export interface MailboxProfile {
   nickname: string
   serverUrl: string
   friends: FriendContact[]
+  /** Whether to receive anonymous cheer preset letters (defaults to true) */
+  acceptAnonymous?: boolean
 }
 
 export interface MailboxState {

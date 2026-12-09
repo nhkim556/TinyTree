@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { STAMP_EMOJI } from '@shared/mailboxCode'
+import { ANONYMOUS_PRESETS, STAMP_EMOJI } from '@shared/mailboxCode'
 import { formatClock } from '@shared/timeEngine'
 import type { Letter, LetterStamp, MailboxProfile } from '@shared/types'
 
@@ -14,6 +14,7 @@ interface MailboxPopoverProps {
     body: string,
     stamp: LetterStamp
   ) => Promise<{ ok: boolean; message: string }>
+  onSendAnonymousCheer: (presetId: string) => Promise<{ ok: boolean; message: string }>
   onMarkRead: (letterId: string) => void
   onDeleteLetter: (letterId: string) => void
   onSimulateIncoming: () => void
@@ -38,12 +39,14 @@ export function MailboxPopover({
   connected,
   onUpdateProfile,
   onSendLetter,
+  onSendAnonymousCheer,
   onMarkRead,
   onDeleteLetter,
   onSimulateIncoming,
   onClose
 }: MailboxPopoverProps) {
   const [tab, setTab] = useState<'inbox' | 'compose'>('inbox')
+  const [composeMode, setComposeMode] = useState<'friend' | 'anonymous'>('friend')
   const [openLetterId, setOpenLetterId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
@@ -52,6 +55,7 @@ export function MailboxPopover({
   const [toCode, setToCode] = useState('')
   const [body, setBody] = useState('')
   const [stamp, setStamp] = useState<LetterStamp>('tree')
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(ANONYMOUS_PRESETS[0].id)
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null)
   const [sending, setSending] = useState(false)
 
@@ -72,6 +76,7 @@ export function MailboxPopover({
 
   const handleReply = (letter: Letter): void => {
     setToCode(letter.fromCode)
+    setComposeMode('friend')
     setOpenLetterId(null)
     setTab('compose')
     setFeedback(null)
@@ -81,6 +86,12 @@ export function MailboxPopover({
     e.preventDefault()
     setSending(true)
     setFeedback(null)
+    if (composeMode === 'anonymous') {
+      const result = await onSendAnonymousCheer(selectedPresetId)
+      setSending(false)
+      setFeedback({ ok: result.ok, text: result.message })
+      return
+    }
     const result = await onSendLetter(toCode, body, stamp)
     setSending(false)
     setFeedback({ ok: result.ok, text: result.message })
@@ -120,7 +131,7 @@ export function MailboxPopover({
             type="button"
             className="mini-btn"
             onClick={() => setShowSettings((prev) => !prev)}
-            title="닉네임/서버 설정"
+            title="우체통 설정"
           >
             ⚙
           </button>
@@ -142,15 +153,13 @@ export function MailboxPopover({
               onChange={(e) => onUpdateProfile({ nickname: e.target.value })}
             />
           </label>
-          <label className="setting-row">
-            <span>서버 주소</span>
+          <label className="setting-toggle-row">
             <input
-              type="text"
-              className="pixel-input"
-              value={profile.serverUrl}
-              onChange={(e) => onUpdateProfile({ serverUrl: e.target.value.trim() })}
-              placeholder="https://tinytree-postoffice-200807753461.asia-northeast3.run.app"
+              type="checkbox"
+              checked={profile.acceptAnonymous !== false}
+              onChange={(e) => onUpdateProfile({ acceptAnonymous: e.target.checked })}
             />
+            <span>익명 응원 편지 받기</span>
           </label>
         </div>
       )}
@@ -186,7 +195,8 @@ export function MailboxPopover({
             <div className="letter-sender">
               <strong>{openLetter.fromNickname}</strong>
               <span>
-                {openLetter.fromCode} · {formatClock(new Date(openLetter.sentAt))}
+                {openLetter.isAnonymous ? '익명 응원' : openLetter.fromCode} ·{' '}
+                {formatClock(new Date(openLetter.sentAt))}
               </span>
             </div>
           </div>
@@ -200,13 +210,15 @@ export function MailboxPopover({
               ← 목록
             </button>
             <div className="popover-header-actions">
-              <button
-                type="button"
-                className="mini-btn primary"
-                onClick={() => handleReply(openLetter)}
-              >
-                ↩ 답장하기
-              </button>
+              {!openLetter.isAnonymous && (
+                <button
+                  type="button"
+                  className="mini-btn primary"
+                  onClick={() => handleReply(openLetter)}
+                >
+                  ↩ 답장하기
+                </button>
+              )}
               <button
                 type="button"
                 className="mini-btn danger"
@@ -250,75 +262,137 @@ export function MailboxPopover({
         </ul>
       ) : (
         <form className="schedule-form" onSubmit={handleSend}>
-          <div className="form-row">
-            <input
-              type="text"
-              className="pixel-input title-input"
-              placeholder="받는 친구 코드 (예: TREE-4K9M)"
-              value={toCode}
-              onChange={(e) => setToCode(e.target.value.toUpperCase())}
-              maxLength={9}
-            />
+          <div className="compose-mode-row">
             <button
               type="button"
-              className="mini-btn"
-              onClick={() => setToCode(profile.myCode)}
-              title="내 코드 입력 (테스트용)"
+              className={`mini-btn tab-btn ${composeMode === 'friend' ? 'primary' : ''}`}
+              onClick={() => {
+                setComposeMode('friend')
+                setFeedback(null)
+              }}
             >
-              나에게
+              📮 친구에게
+            </button>
+            <button
+              type="button"
+              className={`mini-btn tab-btn ${composeMode === 'anonymous' ? 'primary' : ''}`}
+              onClick={() => {
+                setComposeMode('anonymous')
+                setFeedback(null)
+              }}
+            >
+              💌 익명 응원 (전체)
             </button>
           </div>
 
-          {profile.friends.length > 0 && (
-            <div className="preset-row">
-              {profile.friends.map((f) => (
+          {composeMode === 'friend' ? (
+            <>
+              <div className="form-row">
+                <input
+                  type="text"
+                  className="pixel-input title-input"
+                  placeholder="받는 친구 코드 (예: TREE-4K9M)"
+                  value={toCode}
+                  onChange={(e) => setToCode(e.target.value.toUpperCase())}
+                  maxLength={9}
+                />
                 <button
-                  key={f.code}
                   type="button"
                   className="mini-btn"
-                  onClick={() => setToCode(f.code)}
+                  onClick={() => setToCode(profile.myCode)}
+                  title="내 코드 입력 (테스트용)"
                 >
-                  {f.code}
+                  나에게
                 </button>
-              ))}
-            </div>
+              </div>
+
+              {profile.friends.length > 0 && (
+                <div className="preset-row">
+                  {profile.friends.map((f) => (
+                    <button
+                      key={f.code}
+                      type="button"
+                      className="mini-btn"
+                      onClick={() => setToCode(f.code)}
+                    >
+                      {f.code}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="stamp-row">
+                <span className="stamp-label">우표:</span>
+                {STAMPS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={`mini-btn ${stamp === s ? 'primary' : ''}`}
+                    onClick={() => setStamp(s)}
+                  >
+                    {STAMP_EMOJI[s]}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                className="pixel-input letter-textarea"
+                rows={3}
+                maxLength={300}
+                placeholder="따뜻한 크리스마스 편지를 적어보세요..."
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+              />
+
+              <div className="compose-footer">
+                {feedback ? (
+                  <span className={`feedback-text ${feedback.ok ? 'ok' : 'err'}`}>
+                    {feedback.text}
+                  </span>
+                ) : (
+                  <span className="schedule-meta">{body.length}/300</span>
+                )}
+                <button type="submit" className="mini-btn primary" disabled={sending}>
+                  {sending ? '전송 중...' : '📮 보내기'}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="anon-hint">
+                따뜻한 응원 문구를 골라 TinyTree 이웃 모두에게 익명으로 보내요 (10분마다 1회)
+              </p>
+              <div className="anon-preset-list" role="radiogroup" aria-label="익명 응원 문구 선택">
+                {ANONYMOUS_PRESETS.map((preset) => {
+                  const active = preset.id === selectedPresetId
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`anon-preset-btn ${active ? 'selected' : ''}`}
+                      onClick={() => setSelectedPresetId(preset.id)}
+                    >
+                      <span className="anon-preset-stamp">{STAMP_EMOJI[preset.stamp]}</span>
+                      <span className="anon-preset-text">{preset.body}</span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="compose-footer">
+                {feedback ? (
+                  <span className={`feedback-text ${feedback.ok ? 'ok' : 'err'}`}>
+                    {feedback.text}
+                  </span>
+                ) : (
+                  <span className="schedule-meta">직접 입력 없음 · 안심 전송</span>
+                )}
+                <button type="submit" className="mini-btn primary" disabled={sending}>
+                  {sending ? '전송 중...' : '💌 익명 보내기'}
+                </button>
+              </div>
+            </>
           )}
-
-          <div className="stamp-row">
-            <span className="stamp-label">우표:</span>
-            {STAMPS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                className={`mini-btn ${stamp === s ? 'primary' : ''}`}
-                onClick={() => setStamp(s)}
-              >
-                {STAMP_EMOJI[s]}
-              </button>
-            ))}
-          </div>
-
-          <textarea
-            className="pixel-input letter-textarea"
-            rows={3}
-            maxLength={300}
-            placeholder="따뜻한 크리스마스 편지를 적어보세요..."
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-          />
-
-          <div className="compose-footer">
-            {feedback ? (
-              <span className={`feedback-text ${feedback.ok ? 'ok' : 'err'}`}>
-                {feedback.text}
-              </span>
-            ) : (
-              <span className="schedule-meta">{body.length}/300</span>
-            )}
-            <button type="submit" className="mini-btn primary" disabled={sending}>
-              {sending ? '전송 중...' : '📮 보내기'}
-            </button>
-          </div>
         </form>
       )}
     </aside>

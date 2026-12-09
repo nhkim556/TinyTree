@@ -6,7 +6,15 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent
 } from 'react'
-import { evaluateScene, formatClock, formatScheduleCountdown, resolveThemeId } from '@shared/timeEngine'
+import {
+  DEFAULT_CONFIG,
+  evaluateScene,
+  formatClock,
+  formatScheduleCountdown,
+  generateDailySantaWindows,
+  hashSeed,
+  resolveThemeId
+} from '@shared/timeEngine'
 import type { ScheduleItem, ThemePreference } from '@shared/types'
 import { MailboxPopover } from './components/MailboxPopover'
 import { getScheduleLabelMeta, SchedulePopover } from './components/SchedulePopover'
@@ -130,7 +138,23 @@ export function App() {
 
   const activeThemeId = useMemo(() => resolveThemeId(themePref, now), [now, themePref])
   const themePack = useMemo(() => getThemePack(activeThemeId), [activeThemeId])
-  const snapshot = useMemo(() => evaluateScene(now, schedules), [now, schedules])
+  const year = now.getFullYear()
+  const month = now.getMonth()
+  const dayOfMonth = now.getDate()
+  const dailyConfig = useMemo(
+    () => ({
+      ...DEFAULT_CONFIG,
+      santaWindows: generateDailySantaWindows(
+        new Date(year, month, dayOfMonth),
+        hashSeed(mailbox.profile.myCode)
+      )
+    }),
+    [year, month, dayOfMonth, mailbox.profile.myCode]
+  )
+  const snapshot = useMemo(
+    () => evaluateScene(now, schedules, dailyConfig),
+    [dailyConfig, now, schedules]
+  )
 
   const imminentIds = useMemo(
     () => new Set(snapshot.imminentSchedules.map((s) => s.id)),
@@ -338,12 +362,6 @@ export function App() {
         actionId: urgentItem.id
       }
     }
-    if (snapshot.santaPresent) {
-      return {
-        kind: 'santa' as const,
-        text: themePack.labels.rareVisitorBubble
-      }
-    }
     if (hoverZone === 'mailbox') {
       return { kind: 'hint' as const, text: '📮 우체통 열기 / 편지 쓰기' }
     }
@@ -373,7 +391,6 @@ export function App() {
     now,
     snapshot.decorationProgress,
     snapshot.elvesWorking,
-    snapshot.santaPresent,
     themePack,
     urgentItem
   ])
@@ -433,6 +450,7 @@ export function App() {
             connected={mailbox.connected}
             onUpdateProfile={mailbox.updateProfile}
             onSendLetter={mailbox.sendLetter}
+            onSendAnonymousCheer={mailbox.sendAnonymousCheer}
             onMarkRead={mailbox.markAsRead}
             onDeleteLetter={mailbox.deleteLetter}
             onSimulateIncoming={mailbox.simulateIncomingLetter}

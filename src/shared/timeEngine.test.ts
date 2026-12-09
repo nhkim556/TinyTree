@@ -4,7 +4,9 @@ import {
   computeDecorationProgress,
   evaluateScene,
   formatScheduleCountdown,
+  generateDailySantaWindows,
   getSantaVisitProgress,
+  hashSeed,
   isSantaPresent,
   resolveThemeId
 } from './timeEngine'
@@ -113,5 +115,30 @@ describe('TinyTree timeEngine', () => {
     expect(resolveThemeId('auto', december)).toBe('xmas')
     expect(resolveThemeId('xmas', april)).toBe('xmas')
     expect(resolveThemeId('spring', december)).toBe('spring')
+  })
+
+  it('generates 2 non-overlapping random daily Santa visits strictly between 09:00 and 19:00', () => {
+    const seed = hashSeed('TREE-4K9M')
+    const day1 = generateDailySantaWindows(new Date(2026, 11, 24, 10, 0, 0), seed)
+    const day2 = generateDailySantaWindows(new Date(2026, 11, 25, 10, 0, 0), seed)
+
+    expect(day1).toHaveLength(2)
+    expect(day2).toHaveLength(2)
+
+    for (const win of [...day1, ...day2]) {
+      const startMin = win.hour * 60 + win.minute
+      const endMin = startMin + win.durationMinutes
+      expect(startMin).toBeGreaterThanOrEqual(9 * 60)
+      expect(endMin).toBeLessThanOrEqual(19 * 60)
+    }
+
+    // Visit 1 finishes before Visit 2 starts
+    const v1End = day1[0].hour * 60 + day1[0].minute + day1[0].durationMinutes
+    const v2Start = day1[1].hour * 60 + day1[1].minute
+    expect(v1End).toBeLessThan(v2Start)
+
+    // Deterministic for the same date+seed, varies across dates
+    expect(generateDailySantaWindows(new Date(2026, 11, 24, 15, 0, 0), seed)).toEqual(day1)
+    expect(day1).not.toEqual(day2)
   })
 })

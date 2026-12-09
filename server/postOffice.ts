@@ -3,11 +3,20 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { dirname } from 'path'
 import { URL } from 'url'
 import { WebSocket, WebSocketServer } from 'ws'
-import { isValidMailboxCode, isValidStamp, normalizeMailboxCode } from '../src/shared/mailboxCode'
+import {
+  ANONYMOUS_BROADCAST_TARGET,
+  ANONYMOUS_SENDER_CODE,
+  getAnonymousPreset,
+  isValidMailboxCode,
+  isValidStamp,
+  normalizeMailboxCode
+} from '../src/shared/mailboxCode'
 import type { Letter, PostOfficeServerEvent } from '../src/shared/types'
 
 export interface PostOfficeOptions {
   dataFilePath?: string
+  /** Minimum ms between anonymous cheer broadcasts per sender (default: 10 min) */
+  anonymousCooldownMs?: number
 }
 
 export interface PostOfficeInstance {
@@ -19,6 +28,13 @@ export interface PostOfficeInstance {
 }
 
 const MAX_BODY_BYTES = 16 * 1024
+const DEFAULT_ANONYMOUS_COOLDOWN_MS = 10 * 60 * 1000
+const MAX_ANONYMOUS_HISTORY = 20
+
+interface StoredAnonymousBroadcast {
+  senderCode: string
+  letter: Letter
+}
 
 function setCorsHeaders(res: ServerResponse): void {
   res.setHeader('Access-Control-Allow-Origin', '*')
@@ -65,7 +81,10 @@ function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
 
 export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOfficeInstance {
   const letters: Letter[] = []
+  const anonymousBroadcasts: StoredAnonymousBroadcast[] = []
+  const lastAnonymousSentAt = new Map<string, number>()
   const socketsByCode = new Map<string, Set<WebSocket>>()
+  const anonymousCooldownMs = options.anonymousCooldownMs ?? DEFAULT_ANONYMOUS_COOLDOWN_MS
 
   // Load persisted letters if configured
   if (options.dataFilePath && existsSync(options.dataFilePath)) {
@@ -97,6 +116,23 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
     }
   }
 
+  const broadcastAnonymous = (senderCode: string, letter: Letter): number => {
+    const encoded = JSON.stringify({ type: 'letter:new', letter } satisfies PostOfficeServerEvent)
+    let recipientCount = 0
+    for (const [code, sockets] of socketsByCode.entries()) {
+      if (code === senderCode) continue
+      let deliveredToUser = false
+      for (const ws of sockets) {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(encoded)
+          deliveredToUser = true
+        }
+      }
+      if (deliveredToUser) recipientCount += 1
+    }
+    return recipientCount
+  }
+
   const server = createServer(async (req, res) => {
     if (req.method === 'OPTIONS') {
       setCorsHeaders(res)
@@ -115,21 +151,84 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
         service: 'TinyTree PostOffice',
         ok: true,
         clients: connectedClients,
-        letters: letters.length
+        letters: letters.length,
+        anonymousLetters: anonymousBroadcasts.length
       })
       return
     }
 
     if (req.method === 'GET' && pathname === '/api/letters') {
       const code = normalizeMailboxCode(reqUrl.searchParams.get('code') ?? '')
+      const includeAnonymous = reqUrl.searchParams.get('includeAnonymous') !== 'false'
       if (!isValidMailboxCode(code)) {
         sendJson(res, 400, { error: '유효한 우체통 코드가 필요합니다 (예: TREE-4K9M)' })
         return
       }
-      const inbox = letters
-        .filter((l) => l.toCode === code)
-        .sort((a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime())
+      const directInbox = letters.filter((l) => l.toCode === code)
+      const anonInbox = includeAnonymous
+        ? anonymousBroadcasts
+            .filter((entry) => entry.senderCode !== code)
+            .map((entry) => entry.letter)
+        : []
+      const inbox = [...directInbox, ...anonInbox].sort(
+        (a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime()
+      )
       sendJson(res, 200, { letters: inbox })
+      return
+    }
+
+    if (req.method === 'POST' && pathname === '/api/letters/anonymous') {
+      try {
+        const body = await readJsonBody(req)
+        const fromCode = normalizeMailboxCode(String(body.fromCode ?? ''))
+        const presetId = String(body.presetId ?? '').trim()
+
+        if (!isValidMailboxCode(fromCode)) {
+          sendJson(res, 400, { error: '보내는 우체통 코드 형식이 올바르지 않아요' })
+          return
+        }
+
+        // Strict server-side preset lookup prevents arbitrary text injection
+        const preset = getAnonymousPreset(presetId)
+        if (!preset) {
+          sendJson(res, 400, { error: '허용된 응원 문구를 선택해 주세요' })
+          return
+        }
+
+        const nowMs = Date.now()
+        const prevMs = lastAnonymousSentAt.get(fromCode)
+        if (prevMs !== undefined && nowMs - prevMs < anonymousCooldownMs) {
+          const remainMin = Math.max(1, Math.ceil((anonymousCooldownMs - (nowMs - prevMs)) / 60_000))
+          sendJson(res, 429, {
+            error: `익명 응원은 잠시 후(${remainMin}분 뒤) 다시 보낼 수 있어요`
+          })
+          return
+        }
+
+        const letter: Letter = {
+          id: `anon-${nowMs}-${Math.random().toString(36).slice(2, 8)}`,
+          fromCode: ANONYMOUS_SENDER_CODE,
+          fromNickname: '익명의 트리 이웃',
+          toCode: ANONYMOUS_BROADCAST_TARGET,
+          body: preset.body,
+          stamp: preset.stamp,
+          sentAt: new Date(nowMs).toISOString(),
+          isAnonymous: true
+        }
+
+        lastAnonymousSentAt.set(fromCode, nowMs)
+        anonymousBroadcasts.push({ senderCode: fromCode, letter })
+        if (anonymousBroadcasts.length > MAX_ANONYMOUS_HISTORY) {
+          anonymousBroadcasts.splice(0, anonymousBroadcasts.length - MAX_ANONYMOUS_HISTORY)
+        }
+
+        const deliveredOnlineCount = broadcastAnonymous(fromCode, letter)
+        sendJson(res, 201, { letter, deliveredOnlineCount })
+      } catch (err) {
+        sendJson(res, 400, {
+          error: err instanceof Error ? err.message : '요청을 처리할 수 없습니다'
+        })
+      }
       return
     }
 
@@ -179,6 +278,13 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
       const letterId = decodeURIComponent(readMatch[1])
       const target = letters.find((l) => l.id === letterId)
       if (!target) {
+        const anonTarget = anonymousBroadcasts.find((entry) => entry.letter.id === letterId)
+        if (anonTarget) {
+          sendJson(res, 200, {
+            letter: { ...anonTarget.letter, readAt: new Date().toISOString() }
+          })
+          return
+        }
         sendJson(res, 404, { error: '편지를 찾을 수 없어요' })
         return
       }

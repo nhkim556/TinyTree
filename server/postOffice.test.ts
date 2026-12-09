@@ -110,4 +110,82 @@ describe('TinyTree PostOffice server', () => {
     })
     expect(emptyBodyRes.status).toBe(400)
   })
+
+  it('broadcasts preset-only anonymous cheer letters safely, enforces cooldown, and respects includeAnonymous', async () => {
+    instance = createPostOfficeServer({ anonymousCooldownMs: 60_000 })
+    const { url, wsUrl } = await instance.start(0, '127.0.0.1')
+
+    const senderWs = new WebSocket(`${wsUrl}?code=TREE-9A8K`)
+    const neighborWs = new WebSocket(`${wsUrl}?code=TREE-2B3C`)
+    await waitForEvent(senderWs, (ev) => ev.type === 'connected')
+    await waitForEvent(neighborWs, (ev) => ev.type === 'connected')
+
+    // Reject unknown preset (no arbitrary text allowed)
+    const badPresetRes = await fetch(`${url}/api/letters/anonymous`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fromCode: 'TREE-9A8K',
+        presetId: 'custom-hack',
+        body: 'bad text'
+      })
+    })
+    expect(badPresetRes.status).toBe(400)
+
+    const neighborIncoming = waitForEvent(neighborWs, (ev) => ev.type === 'letter:new')
+
+    // Send valid preset cheer
+    const sendRes = await fetch(`${url}/api/letters/anonymous`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fromCode: 'TREE-9A8K',
+        presetId: 'cheer-today'
+      })
+    })
+    expect(sendRes.status).toBe(201)
+    const sentPayload = (await sendRes.json()) as { letter: Letter; deliveredOnlineCount: number }
+    expect(sentPayload.deliveredOnlineCount).toBe(1)
+    expect(sentPayload.letter.isAnonymous).toBe(true)
+    expect(sentPayload.letter.fromCode).toBe('ANON-0000')
+    expect(sentPayload.letter.body).toContain('고생 많았어요')
+
+    // Neighbor receives broadcast over WebSocket
+    const pushed = await neighborIncoming
+    expect(pushed.type).toBe('letter:new')
+    if (pushed.type === 'letter:new') {
+      expect(pushed.letter.id).toBe(sentPayload.letter.id)
+      expect(pushed.letter.isAnonymous).toBe(true)
+    }
+
+    // Immediate second send from same user is rate-limited
+    const cooldownRes = await fetch(`${url}/api/letters/anonymous`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fromCode: 'TREE-9A8K',
+        presetId: 'almost-done'
+      })
+    })
+    expect(cooldownRes.status).toBe(429)
+
+    // Neighbor sees anonymous letter when includeAnonymous=true, hides when false, sender does not get own broadcast
+    const inboxWithAnon = (await (
+      await fetch(`${url}/api/letters?code=TREE-2B3C&includeAnonymous=true`)
+    ).json()) as { letters: Letter[] }
+    expect(inboxWithAnon.letters).toHaveLength(1)
+
+    const inboxWithoutAnon = (await (
+      await fetch(`${url}/api/letters?code=TREE-2B3C&includeAnonymous=false`)
+    ).json()) as { letters: Letter[] }
+    expect(inboxWithoutAnon.letters).toHaveLength(0)
+
+    const senderInbox = (await (
+      await fetch(`${url}/api/letters?code=TREE-9A8K&includeAnonymous=true`)
+    ).json()) as { letters: Letter[] }
+    expect(senderInbox.letters).toHaveLength(0)
+
+    senderWs.close()
+    neighborWs.close()
+  })
 })
