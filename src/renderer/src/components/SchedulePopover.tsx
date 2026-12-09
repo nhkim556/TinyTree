@@ -1,15 +1,35 @@
 import { useState, type FormEvent } from 'react'
 import { formatClock, formatScheduleCountdown } from '@shared/timeEngine'
-import type { ScheduleItem, ScheduleLabel } from '@shared/types'
+import type { DecorSchedule, ScheduleItem, ScheduleLabel } from '@shared/types'
 
 interface SchedulePopoverProps {
   now: Date
   schedules: ScheduleItem[]
   imminentIds: Set<string>
+  decorSchedule: DecorSchedule
+  onUpdateDecorSchedule: (next: DecorSchedule) => void
   onAdd: (item: ScheduleItem) => void
   onAcknowledge: (id: string) => void
   onDelete: (id: string) => void
   onClose: () => void
+}
+
+const DECOR_PRESETS: ReadonlyArray<{ label: string; schedule: DecorSchedule }> = [
+  { label: '8~17시', schedule: { startHour: 8, startMinute: 0, endHour: 17, endMinute: 0 } },
+  { label: '9~18시', schedule: { startHour: 9, startMinute: 0, endHour: 18, endMinute: 0 } },
+  { label: '10~19시', schedule: { startHour: 10, startMinute: 0, endHour: 19, endMinute: 0 } },
+  { label: '13~22시', schedule: { startHour: 13, startMinute: 0, endHour: 22, endMinute: 0 } }
+]
+
+const HALF_HOUR_SLOTS = Array.from({ length: 49 }, (_, i) => ({
+  totalMinutes: i * 30,
+  hour: Math.floor((i * 30) / 60),
+  minute: (i * 30) % 60,
+  label: `${String(Math.floor((i * 30) / 60)).padStart(2, '0')}:${String((i * 30) % 60).padStart(2, '0')}`
+}))
+
+function formatDecorTime(hour: number, minute: number): string {
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
 }
 
 export const SCHEDULE_LABELS: ReadonlyArray<{
@@ -49,6 +69,8 @@ export function SchedulePopover({
   now,
   schedules,
   imminentIds,
+  decorSchedule,
+  onUpdateDecorSchedule,
   onAdd,
   onAcknowledge,
   onDelete,
@@ -62,7 +84,33 @@ export function SchedulePopover({
   const [minute, setMinute] = useState<number>(initial.minute)
   const [timePicked, setTimePicked] = useState(false)
   const [showTimePicker, setShowTimePicker] = useState(false)
+  const [showDecorSettings, setShowDecorSettings] = useState(false)
   const [alertMinutesBefore, setAlertMinutesBefore] = useState(10)
+
+  const startTotalMin = decorSchedule.startHour * 60 + decorSchedule.startMinute
+  const endTotalMin = decorSchedule.endHour * 60 + decorSchedule.endMinute
+
+  const handleStartChange = (nextStartMin: number): void => {
+    const safeEndMin = Math.max(nextStartMin + 30, endTotalMin)
+    const clampedEnd = Math.min(24 * 60, safeEndMin)
+    onUpdateDecorSchedule({
+      startHour: Math.floor(nextStartMin / 60),
+      startMinute: nextStartMin % 60,
+      endHour: Math.floor(clampedEnd / 60),
+      endMinute: clampedEnd % 60
+    })
+  }
+
+  const handleEndChange = (nextEndMin: number): void => {
+    const safeStartMin = Math.min(startTotalMin, nextEndMin - 30)
+    const clampedStart = Math.max(0, safeStartMin)
+    onUpdateDecorSchedule({
+      startHour: Math.floor(clampedStart / 60),
+      startMinute: clampedStart % 60,
+      endHour: Math.floor(nextEndMin / 60),
+      endMinute: nextEndMin % 60
+    })
+  }
 
   const formattedSelectedTime = `${meridiem === 'AM' ? '오전' : '오후'} ${hour12}:${String(
     minute
@@ -119,11 +167,80 @@ export function SchedulePopover({
           >
             ⚡5분 뒤 테스트
           </button>
+          <button
+            type="button"
+            className={`mini-btn ${showDecorSettings ? 'primary' : ''}`}
+            onClick={() => setShowDecorSettings((prev) => !prev)}
+            title="나무 꾸미기 시간 설정"
+          >
+            ⚙
+          </button>
           <button type="button" className="mini-btn" onClick={onClose} aria-label="닫기">
             ✕
           </button>
         </div>
       </header>
+
+      {showDecorSettings && (
+        <section className="decor-settings" aria-label="나무 꾸미기 시간 설정">
+          <div className="decor-settings-head">
+            <span>🧝 나무 꾸미기 시간</span>
+            <span className="decor-range-badge">
+              {formatDecorTime(decorSchedule.startHour, decorSchedule.startMinute)} ~{' '}
+              {formatDecorTime(decorSchedule.endHour, decorSchedule.endMinute)}
+            </span>
+          </div>
+          <div className="decor-time-row">
+            <select
+              className="pixel-select"
+              aria-label="꾸미기 시작 시간"
+              value={startTotalMin}
+              onChange={(e) => handleStartChange(Number(e.target.value))}
+            >
+              {HALF_HOUR_SLOTS.slice(0, 48).map((slot) => (
+                <option key={slot.totalMinutes} value={slot.totalMinutes}>
+                  {slot.label}
+                </option>
+              ))}
+            </select>
+            <span className="decor-tilde">~</span>
+            <select
+              className="pixel-select"
+              aria-label="꾸미기 종료 시간"
+              value={endTotalMin}
+              onChange={(e) => handleEndChange(Number(e.target.value))}
+            >
+              {HALF_HOUR_SLOTS.slice(1).map((slot) => (
+                <option key={slot.totalMinutes} value={slot.totalMinutes}>
+                  {slot.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="preset-row">
+            {DECOR_PRESETS.map((preset) => {
+              const isSelected =
+                preset.schedule.startHour === decorSchedule.startHour &&
+                preset.schedule.startMinute === decorSchedule.startMinute &&
+                preset.schedule.endHour === decorSchedule.endHour &&
+                preset.schedule.endMinute === decorSchedule.endMinute
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  className={`mini-btn ${isSelected ? 'primary' : ''}`}
+                  onClick={() => onUpdateDecorSchedule(preset.schedule)}
+                >
+                  {preset.label}
+                </button>
+              )
+            })}
+          </div>
+          <p className="decor-hint">
+            설정한 시간 동안 엘프가 트리를 꾸미고 선물 4개가 차례로 완성돼요.
+          </p>
+        </section>
+      )}
 
       <form className="schedule-form" onSubmit={handleSubmit}>
         <div className="field-group">

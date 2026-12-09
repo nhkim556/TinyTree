@@ -15,7 +15,7 @@ import {
   hashSeed,
   resolveThemeId
 } from '@shared/timeEngine'
-import type { ScheduleItem, ThemePreference } from '@shared/types'
+import type { DecorSchedule, ScheduleItem, ThemePreference } from '@shared/types'
 import { MailboxPopover } from './components/MailboxPopover'
 import { getScheduleLabelMeta, SchedulePopover } from './components/SchedulePopover'
 import { useMailbox } from './hooks/useMailbox'
@@ -33,6 +33,14 @@ import {
 
 const LOCAL_SCHEDULES_KEY = 'tinytree:schedules'
 const LOCAL_THEME_KEY = 'tinytree:theme'
+const LOCAL_DECOR_SCHEDULE_KEY = 'tinytree:decor-schedule'
+
+const DEFAULT_DECOR_SCHEDULE: DecorSchedule = {
+  startHour: DEFAULT_CONFIG.elfWorkStartHour,
+  startMinute: 0,
+  endHour: DEFAULT_CONFIG.elfWorkEndHour,
+  endMinute: 0
+}
 
 type ActivePanel = 'none' | 'schedules' | 'mailbox'
 
@@ -57,6 +65,35 @@ function loadThemePreference(): ThemePreference {
   return 'xmas'
 }
 
+function loadDecorSchedule(): DecorSchedule {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_DECOR_SCHEDULE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<DecorSchedule>
+      if (
+        typeof parsed.startHour === 'number' &&
+        typeof parsed.startMinute === 'number' &&
+        typeof parsed.endHour === 'number' &&
+        typeof parsed.endMinute === 'number'
+      ) {
+        const startMin = parsed.startHour * 60 + parsed.startMinute
+        const endMin = parsed.endHour * 60 + parsed.endMinute
+        if (startMin >= 0 && endMin <= 24 * 60 && endMin > startMin) {
+          return {
+            startHour: parsed.startHour,
+            startMinute: parsed.startMinute,
+            endHour: parsed.endHour,
+            endMinute: parsed.endMinute
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_DECOR_SCHEDULE
+}
+
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const particlesRef = useRef(createWeatherParticles())
@@ -69,6 +106,7 @@ export function App() {
 
   const [now, setNow] = useState<Date>(() => new Date())
   const [themePref, setThemePref] = useState<ThemePreference>(() => loadThemePreference())
+  const [decorSchedule, setDecorSchedule] = useState<DecorSchedule>(() => loadDecorSchedule())
   const [schedules, setSchedules] = useState<ScheduleItem[]>([])
   const [activePanel, setActivePanel] = useState<ActivePanel>('none')
   const [hoverZone, setHoverZone] = useState<HoverZone>('none')
@@ -88,6 +126,15 @@ export function App() {
     setThemePref(next)
     try {
       window.localStorage.setItem(LOCAL_THEME_KEY, next)
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  const updateDecorSchedule = useCallback((next: DecorSchedule) => {
+    setDecorSchedule(next)
+    try {
+      window.localStorage.setItem(LOCAL_DECOR_SCHEDULE_KEY, JSON.stringify(next))
     } catch {
       // ignore
     }
@@ -144,12 +191,16 @@ export function App() {
   const dailyConfig = useMemo(
     () => ({
       ...DEFAULT_CONFIG,
+      elfWorkStartHour: decorSchedule.startHour,
+      elfWorkStartMinute: decorSchedule.startMinute,
+      elfWorkEndHour: decorSchedule.endHour,
+      elfWorkEndMinute: decorSchedule.endMinute,
       santaWindows: generateDailySantaWindows(
         new Date(year, month, dayOfMonth),
         hashSeed(mailbox.profile.myCode)
       )
     }),
-    [year, month, dayOfMonth, mailbox.profile.myCode]
+    [year, month, dayOfMonth, decorSchedule, mailbox.profile.myCode]
   )
   const snapshot = useMemo(
     () => evaluateScene(now, schedules, dailyConfig),
@@ -376,17 +427,28 @@ export function App() {
     }
     if (hoverZone === 'tree') {
       const pct = Math.round(snapshot.decorationProgress * 100)
+      const startLabel = `${String(decorSchedule.startHour).padStart(2, '0')}:${String(
+        decorSchedule.startMinute
+      ).padStart(2, '0')}`
+      const endLabel = `${String(decorSchedule.endHour).padStart(2, '0')}:${String(
+        decorSchedule.endMinute
+      ).padStart(2, '0')}`
+      const rangeLabel = `${startLabel}~${endLabel}`
       return {
         kind: 'hint' as const,
         text: snapshot.elvesWorking
-          ? themePack.labels.treeWorkingHint(pct)
+          ? themePack.labels.treeWorkingHint(pct, rangeLabel)
           : pct >= 100
-            ? themePack.labels.treeDoneHint
-            : themePack.labels.treeBeforeWorkHint
+            ? themePack.labels.treeDoneHint(endLabel)
+            : themePack.labels.treeBeforeWorkHint(startLabel)
       }
     }
     return null
   }, [
+    decorSchedule.endHour,
+    decorSchedule.endMinute,
+    decorSchedule.startHour,
+    decorSchedule.startMinute,
     hoverZone,
     now,
     snapshot.decorationProgress,
@@ -463,6 +525,8 @@ export function App() {
             now={now}
             schedules={schedules}
             imminentIds={imminentIds}
+            decorSchedule={decorSchedule}
+            onUpdateDecorSchedule={updateDecorSchedule}
             onAdd={handleAddSchedule}
             onAcknowledge={handleAcknowledge}
             onDelete={handleDeleteSchedule}

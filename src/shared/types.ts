@@ -31,8 +31,17 @@ export type SantaWindow = RareVisitorWindow
 
 export interface TinyTreeConfig {
   elfWorkStartHour: number
+  elfWorkStartMinute?: number
   elfWorkEndHour: number
+  elfWorkEndMinute?: number
   santaWindows: RareVisitorWindow[]
+}
+
+export interface DecorSchedule {
+  startHour: number
+  startMinute: number
+  endHour: number
+  endMinute: number
 }
 
 export interface SceneSnapshot {

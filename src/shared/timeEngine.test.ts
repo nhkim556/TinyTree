@@ -141,4 +141,26 @@ describe('TinyTree timeEngine', () => {
     expect(generateDailySantaWindows(new Date(2026, 11, 24, 15, 0, 0), seed)).toEqual(day1)
     expect(day1).not.toEqual(day2)
   })
+
+  it('supports user-configured tree decorating hours with minute precision', () => {
+    const customConfig = {
+      elfWorkStartHour: 10,
+      elfWorkStartMinute: 30,
+      elfWorkEndHour: 19,
+      elfWorkEndMinute: 30,
+      santaWindows: []
+    }
+
+    expect(computeDecorationProgress(localDate(10, 0), customConfig)).toBe(0)
+    expect(areElvesWorking(localDate(10, 0), customConfig)).toBe(false)
+
+    expect(computeDecorationProgress(localDate(10, 30), customConfig)).toBe(0)
+    expect(areElvesWorking(localDate(10, 30), customConfig)).toBe(true)
+
+    expect(computeDecorationProgress(localDate(15, 0), customConfig)).toBeCloseTo(0.5, 5)
+    expect(areElvesWorking(localDate(15, 0), customConfig)).toBe(true)
+
+    expect(computeDecorationProgress(localDate(19, 30), customConfig)).toBe(1)
+    expect(areElvesWorking(localDate(19, 30), customConfig)).toBe(false)
+  })
 })

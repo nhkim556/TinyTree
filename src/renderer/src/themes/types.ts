@@ -43,9 +43,9 @@ export interface ThemeLabels {
   propsHint: string
   leftCompanionHint: string
   rightCompanionHint: string
-  treeWorkingHint: (pct: number) => string
-  treeDoneHint: string
-  treeBeforeWorkHint: string
+  treeWorkingHint: (pct: number, rangeLabel: string) => string
+  treeDoneHint: (endLabel: string) => string
+  treeBeforeWorkHint: (startLabel: string) => string
   preset11Label: string
   preset17Label: string
   preset22Label: string

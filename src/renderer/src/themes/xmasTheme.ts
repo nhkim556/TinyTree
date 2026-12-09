@@ -382,9 +382,9 @@ export const xmasTheme: ThemePack = {
     propsHint: '🎁 클릭해서 일정 열기',
     leftCompanionHint: '⛄ 눈사람이 인사해요!',
     rightCompanionHint: '🦌 반짝반짝 루돌프 코!',
-    treeWorkingHint: (pct) => `🎄 엘프 꾸미기 ${pct}% (09~18시)`,
-    treeDoneHint: '🎄 오늘 트리 완성! (18시 퇴근 완료)',
-    treeBeforeWorkHint: '🎄 9시부터 엘프들이 꾸밀 예정이에요',
+    treeWorkingHint: (pct, rangeLabel) => `🎄 엘프 꾸미기 ${pct}% (${rangeLabel})`,
+    treeDoneHint: (endLabel) => `🎄 오늘 트리 완성! (${endLabel} 퇴근 완료)`,
+    treeBeforeWorkHint: (startTime) => `🎄 ${startTime}부터 엘프들이 꾸밀 예정이에요`,
     preset11Label: '11:00 🎅',
     preset17Label: '17:00 🎅',
     preset22Label: '22:00 ❄️'

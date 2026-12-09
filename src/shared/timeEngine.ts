@@ -93,13 +93,22 @@ export function getTimeOfDayPhase(date: Date): TimeOfDayPhase {
   return 'night'
 }
 
+export function getElfWorkRangeMinutes(config: TinyTreeConfig = DEFAULT_CONFIG): {
+  start: number
+  end: number
+} {
+  const start = config.elfWorkStartHour * 60 + (config.elfWorkStartMinute ?? 0)
+  const rawEnd = config.elfWorkEndHour * 60 + (config.elfWorkEndMinute ?? 0)
+  const end = rawEnd > start ? rawEnd : Math.min(24 * 60, start + 60)
+  return { start, end }
+}
+
 export function computeDecorationProgress(
   date: Date,
   config: TinyTreeConfig = DEFAULT_CONFIG
 ): number {
   const mins = getMinutesSinceMidnight(date)
-  const start = config.elfWorkStartHour * 60
-  const end = config.elfWorkEndHour * 60
+  const { start, end } = getElfWorkRangeMinutes(config)
   if (mins < start) return 0
   if (mins >= end) return 1
   return (mins - start) / (end - start)
@@ -110,7 +119,8 @@ export function areElvesWorking(
   config: TinyTreeConfig = DEFAULT_CONFIG
 ): boolean {
   const mins = getMinutesSinceMidnight(date)
-  return mins >= config.elfWorkStartHour * 60 && mins < config.elfWorkEndHour * 60
+  const { start, end } = getElfWorkRangeMinutes(config)
+  return mins >= start && mins < end
 }
 
 export function getSantaVisitProgress(
@@ -232,10 +242,11 @@ export function evaluateScene(
   const santaVisitProgress = santaPresent ? getSantaVisitProgress(now, config) : 0
   const imminentSchedules = getImminentSchedules(now, schedules)
 
+  const { start: workStartMin } = getElfWorkRangeMinutes(config)
   let lightMode: LightMode = 'ambient-twinkle'
   if (imminentSchedules.length > 0) {
     lightMode = 'urgent-blink'
-  } else if (decorationProgress === 0 && phase === 'morning' && now.getHours() < 9) {
+  } else if (decorationProgress === 0 && getMinutesSinceMidnight(now) < workStartMin && now.getHours() >= 5) {
     lightMode = 'off'
   }
 

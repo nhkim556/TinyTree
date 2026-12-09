@@ -491,9 +491,9 @@ export const springTheme: ThemePack = {
     propsHint: '🧺 클릭해서 일정 열기',
     leftCompanionHint: '🐰 토끼가 깡총깡총!',
     rightCompanionHint: '🐿️ 다람쥐가 벚꽃 구경 중!',
-    treeWorkingHint: (pct) => `🌸 벚꽃 개화 ${pct}% (09~18시)`,
-    treeDoneHint: '🌸 벚꽃 만개 & 피크닉 완성!',
-    treeBeforeWorkHint: '🌸 9시부터 벚꽃이 하나둘 피어나요',
+    treeWorkingHint: (pct, rangeLabel) => `🌸 벚꽃 개화 ${pct}% (${rangeLabel})`,
+    treeDoneHint: (endLabel) => `🌸 벚꽃 만개 & 피크닉 완성! (${endLabel})`,
+    treeBeforeWorkHint: (startTime) => `🌸 ${startTime}부터 벚꽃이 하나둘 피어나요`,
     preset11Label: '11:00 🐱',
     preset17Label: '17:00 🐱',
     preset22Label: '22:00 🏮'
