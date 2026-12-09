@@ -1,5 +1,5 @@
-appId: com.tinytree.app
-productName: TinyTree
+appId: com.tinyxmas.app
+productName: TinyXmas
 directories:
   buildResources: build
   output: dist

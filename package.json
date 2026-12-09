@@ -1,9 +1,9 @@
 {
-  "name": "tinytree",
+  "name": "tinyxmas",
   "version": "0.1.0",
-  "description": "TinyTree - Pixel-art Christmas desktop companion with elves, Santa, Rudolph, snowman, and schedule-linked twinkling lights",
+  "description": "TinyXmas - Pixel-art Christmas desktop companion with elves, Santa, Rudolph, snowman, schedule-linked twinkling lights, and real-time mailbox",
   "main": "./out/main/index.js",
-  "author": "TinyTree",
+  "author": "nhkim556",
   "license": "MIT",
   "scripts": {
     "dev": "electron-vite dev",

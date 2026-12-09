@@ -18,7 +18,7 @@ export function generateMailboxCode(randomFn: () => number = Math.random): strin
     const idx = Math.floor(randomFn() * CODE_ALPHABET.length)
     suffix += CODE_ALPHABET[idx]
   }
-  return `TREE-${suffix}`
+  return `XMAS-${suffix}`
 }
 
 export function normalizeMailboxCode(raw: string): string {
@@ -26,7 +26,7 @@ export function normalizeMailboxCode(raw: string): string {
 }
 
 export function isValidMailboxCode(code: string): boolean {
-  return /^TREE-[23456789A-HJ-NP-Z]{4}$/.test(normalizeMailboxCode(code))
+  return /^(XMAS|TREE)-[23456789A-HJ-NP-Z]{4}$/.test(normalizeMailboxCode(code))
 }
 
 export function createDefaultProfile(): MailboxProfile {

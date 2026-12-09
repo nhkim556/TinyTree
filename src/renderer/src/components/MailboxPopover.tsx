@@ -81,7 +81,7 @@ export function MailboxPopover({
   }
 
   return (
-    <aside className="popover-panel mailbox-panel" aria-label="TinyTree 우체통">
+    <aside className="popover-panel mailbox-panel" aria-label="TinyXmas 우체통">
       <header className="popover-header">
         <div className="mailbox-id-group">
           <span className="popover-title">📮 우체통</span>
@@ -245,7 +245,7 @@ export function MailboxPopover({
             <input
               type="text"
               className="pixel-input title-input"
-              placeholder="받는 친구 코드 (예: TREE-4K9M)"
+              placeholder="받는 친구 코드 (예: XMAS-4K9M)"
               value={toCode}
               onChange={(e) => setToCode(e.target.value.toUpperCase())}
               maxLength={9}

@@ -10,9 +10,9 @@ const postOffice = createPostOfficeServer({ dataFilePath })
 postOffice
   .start(port, host)
   .then(({ url }) => {
-    console.log(`[TinyTree PostOffice] listening on ${url}`)
+    console.log(`[TinyXmas PostOffice] listening on ${url}`)
   })
   .catch((err) => {
-    console.error('[TinyTree PostOffice] failed to start:', err)
+    console.error('[TinyXmas PostOffice] failed to start:', err)
     process.exit(1)
   })

@@ -1,4 +1,4 @@
-name: Build & Package TinyTree
+name: Build & Package TinyXmas
 
 on:
   push:
@@ -34,10 +34,10 @@ jobs:
         include:
           - os: macos-latest
             script: dist:mac
-            artifact_name: TinyTree-macOS
+            artifact_name: TinyXmas-macOS
           - os: windows-latest
             script: dist:win
-            artifact_name: TinyTree-Windows
+            artifact_name: TinyXmas-Windows
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

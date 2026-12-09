@@ -17,19 +17,19 @@ const LOCAL_MAILBOX_KEY = 'tinytree:mailbox'
 const SAMPLE_LETTERS: Array<{ fromNickname: string; fromCode: string; stamp: LetterStamp; body: string }> = [
   {
     fromNickname: '산타요정 민지',
-    fromCode: 'TREE-7M2K',
+    fromCode: 'XMAS-7M2K',
     stamp: 'santa',
     body: '메리 크리스마스! 오늘 하루도 수고 많았어 🎄 퇴근 전에 따뜻한 코코아 한 잔 꼭 마셔!'
   },
   {
     fromNickname: '루돌프 팀장',
-    fromCode: 'TREE-4R9P',
+    fromCode: 'XMAS-4R9P',
     stamp: 'rudolph',
     body: '눈 내리는 거 봤어? 트리 전구 너무 예쁘다 ✨ 이따가 저녁에 잠깐 수다 떨자!'
   },
   {
     fromNickname: '눈사람 지훈',
-    fromCode: 'TREE-8S5Q',
+    fromCode: 'XMAS-8S5Q',
     stamp: 'snowman',
     body: '올해 같이 고생해서 고마워! 내년에도 재밌는 거 많이 만들자 ⛄'
   }

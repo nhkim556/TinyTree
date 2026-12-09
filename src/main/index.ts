@@ -58,7 +58,7 @@ function createOverlayWindow(): BrowserWindow {
 function createTray(): void {
   const emptyIcon = nativeImage.createEmpty()
   tray = new Tray(emptyIcon)
-  tray.setToolTip('TinyTree')
+  tray.setToolTip('TinyXmas')
   if (process.platform === 'darwin') {
     tray.setTitle('🎄')
   }
@@ -81,7 +81,7 @@ function createTray(): void {
       }
     },
     {
-      label: 'TinyTree 보이기/숨기기',
+      label: 'TinyXmas 보이기/숨기기',
       click: () => {
         if (!mainWindow || mainWindow.isDestroyed()) return
         if (mainWindow.isVisible()) {
@@ -157,7 +157,7 @@ app.whenReady().then(() => {
   registerIpc()
   mainWindow = createOverlayWindow()
 
-  if (process.env.TINYTREE_SMOKE_TEST === '1') {
+  if (process.env.TINYXMAS_SMOKE_TEST === '1' || process.env.TINYTREE_SMOKE_TEST === '1') {
     mainWindow.webContents.once('did-finish-load', () => {
       setTimeout(() => {
         app.quit()
