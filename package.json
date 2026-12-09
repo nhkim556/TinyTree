@@ -17,8 +17,8 @@
     "test:watch": "vitest",
     "server:build": "tsc -p tsconfig.server.json",
     "server:start": "pnpm server:build && node out/server/server/index.js",
-    "dist:mac": "pnpm build && electron-builder --mac",
-    "dist:win": "pnpm build && electron-builder --win"
+    "dist:mac": "pnpm build && electron-builder --mac --publish never",
+    "dist:win": "pnpm build && electron-builder --win --publish never"
   },
   "dependencies": {
     "react": "^19.3.1",
