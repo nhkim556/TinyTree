@@ -8,6 +8,7 @@ import {
   ENVELOPE_SPRITE,
   GIFT_PLUM,
   GIFT_RED,
+  GIFT_SKY,
   GIFT_TEAL,
   MAILBOX_IDLE,
   MAILBOX_UNREAD,
@@ -42,6 +43,53 @@ interface Snowflake {
   speed: number
   phase: number
   size: 1 | 2
+}
+
+export interface SnowWeatherState {
+  snowing: boolean
+  alpha: number
+  nextToggleMs: number
+  lastFrameMs: number
+}
+
+export function createSnowWeather(randomFn: () => number = Math.random): SnowWeatherState {
+  const initialSnowing = randomFn() > 0.25
+  const durationMs = initialSnowing
+    ? 10_000 + randomFn() * 12_000
+    : 6_000 + randomFn() * 8_000
+  return {
+    snowing: initialSnowing,
+    alpha: initialSnowing ? 1 : 0,
+    nextToggleMs: durationMs,
+    lastFrameMs: 0
+  }
+}
+
+export function stepSnowWeather(
+  weather: SnowWeatherState,
+  elapsedMs: number,
+  randomFn: () => number = Math.random
+): number {
+  const dt = Math.max(0, Math.min(100, elapsedMs - weather.lastFrameMs))
+  weather.lastFrameMs = elapsedMs
+
+  if (elapsedMs >= weather.nextToggleMs) {
+    weather.snowing = !weather.snowing
+    const durationMs = weather.snowing
+      ? 10_000 + randomFn() * 14_000
+      : 6_000 + randomFn() * 10_000
+    weather.nextToggleMs = elapsedMs + durationMs
+  }
+
+  const target = weather.snowing ? 1 : 0
+  const rate = dt / 1800
+  if (weather.alpha < target) {
+    weather.alpha = Math.min(1, weather.alpha + rate)
+  } else if (weather.alpha > target) {
+    weather.alpha = Math.max(0, weather.alpha - rate)
+  }
+
+  return weather.alpha
 }
 
 interface OrnamentSpec {
@@ -350,11 +398,25 @@ function drawCandle(
   ctx.fillRect(x + 1, y - height - 2, 1, 1)
 }
 
-function drawGifts(ctx: CanvasRenderingContext2D, hoverGifts: boolean, elapsedMs: number): void {
+function drawGifts(
+  ctx: CanvasRenderingContext2D,
+  progress: number,
+  hoverGifts: boolean,
+  elapsedMs: number
+): void {
   const bounce = hoverGifts ? Math.round(Math.abs(Math.sin(elapsedMs / 160)) * -2) : 0
-  drawSprite(ctx, GIFT_RED, PALETTE, 56, 105 + bounce)
-  drawSprite(ctx, GIFT_TEAL, PALETTE, 69, 104 + (hoverGifts ? bounce : 0))
-  drawSprite(ctx, GIFT_PLUM, PALETTE, 92, 107 + bounce)
+  if (progress >= 0.15) {
+    drawSprite(ctx, GIFT_RED, PALETTE, 56, 105 + bounce)
+  }
+  if (progress >= 0.42) {
+    drawSprite(ctx, GIFT_TEAL, PALETTE, 69, 104 + (hoverGifts ? bounce : 0))
+  }
+  if (progress >= 0.68) {
+    drawSprite(ctx, GIFT_PLUM, PALETTE, 92, 107 + bounce)
+  }
+  if (progress >= 0.9) {
+    drawSprite(ctx, GIFT_SKY, PALETTE, 81, 108 + (hoverGifts ? bounce : 0))
+  }
 }
 
 function drawWoodenLadder(ctx: CanvasRenderingContext2D, x: number, bottomY: number, height: number): void {
@@ -474,25 +536,25 @@ function drawMailbox(
 
   drawSprite(ctx, hasUnread ? MAILBOX_UNREAD : MAILBOX_IDLE, PALETTE, mx, my)
 
-  // Blinking golden beacon on mailbox & floating envelope when unread letters exist
+  // Blinking sky-blue beacon on mailbox & floating envelope when unread letters exist
   if (hasUnread) {
     if (blinkOn) {
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.45)'
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.48)'
       ctx.fillRect(mx + 2, my + 4, 5, 5)
-      ctx.fillStyle = '#fef08a'
+      ctx.fillStyle = '#bae6fd'
       ctx.fillRect(mx + 4, my + 6, 1, 1)
     }
 
     const bobY = my - 10 + Math.round(Math.sin(elapsedMs / 240) * 1.5)
     if (blinkOn) {
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.35)'
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.4)'
       ctx.fillRect(mx, bobY - 1, 11, 9)
     }
     drawSprite(ctx, ENVELOPE_SPRITE, PALETTE, mx + 1, bobY)
 
-    // Tiny blinking sparkle pixels beside the floating envelope
+    // Tiny blinking sky-blue sparkle pixels beside the floating envelope
     if (blinkOn) {
-      ctx.fillStyle = '#fde047'
+      ctx.fillStyle = '#7dd3fc'
       ctx.fillRect(mx - 1, bobY + 1, 1, 1)
       ctx.fillRect(mx + 11, bobY + 4, 1, 1)
     }
@@ -507,17 +569,22 @@ function drawSnow(
   ctx: CanvasRenderingContext2D,
   flakes: Snowflake[],
   snowIntensity: number,
+  weatherAlpha: number,
   elapsedMs: number
 ): void {
+  if (weatherAlpha <= 0.02) return
   const activeCount = Math.max(8, Math.round(flakes.length * snowIntensity))
   const t = elapsedMs / 1000
+  const bigAlpha = (0.92 * weatherAlpha).toFixed(2)
+  const smallAlpha = (0.8 * weatherAlpha).toFixed(2)
 
   for (let i = 0; i < activeCount; i++) {
     const f = flakes[i]
     const y = (f.y + elapsedMs * 0.018 * f.speed) % (PIXEL_HEIGHT - 4)
     const x = (f.x + Math.sin(t * 0.9 + f.phase) * 5 + PIXEL_WIDTH) % PIXEL_WIDTH
 
-    ctx.fillStyle = f.size === 2 ? 'rgba(248, 250, 252, 0.92)' : 'rgba(226, 232, 240, 0.8)'
+    ctx.fillStyle =
+      f.size === 2 ? `rgba(248, 250, 252, ${bigAlpha})` : `rgba(226, 232, 240, ${smallAlpha})`
     ctx.fillRect(Math.round(x), Math.round(y), f.size, f.size)
   }
 }
@@ -528,7 +595,8 @@ export function renderTinyTreeScene(
   flakes: Snowflake[],
   elapsedMs: number,
   hoverZone: HoverZone,
-  unreadLetterCount = 0
+  unreadLetterCount = 0,
+  weatherAlpha = 1
 ): void {
   ctx.imageSmoothingEnabled = false
   ctx.clearRect(0, 0, PIXEL_WIDTH, PIXEL_HEIGHT)
@@ -548,8 +616,8 @@ export function renderTinyTreeScene(
   // Fairy lights (ambient twinkle or urgent schedule blink!)
   drawLights(ctx, snapshot, elapsedMs)
 
-  // Gifts tucked beneath the tree
-  drawGifts(ctx, hoverZone === 'gifts', elapsedMs)
+  // Gifts accumulate one by one beneath the tree from 09:00 to 18:00
+  drawGifts(ctx, snapshot.decorationProgress, hoverZone === 'gifts', elapsedMs)
 
   // Cozy flickering candles flanking the gifts
   drawCandle(ctx, 43, 113, 8, snapshot.candleGlow, elapsedMs, 1)
@@ -564,8 +632,8 @@ export function renderTinyTreeScene(
   // Rare Santa visit at 11:00 and 17:00
   drawSanta(ctx, snapshot, elapsedMs)
 
-  // Falling pixel snow foreground
-  drawSnow(ctx, flakes, snapshot.snowIntensity, elapsedMs)
+  // Random intermittent falling pixel snow foreground
+  drawSnow(ctx, flakes, snapshot.snowIntensity, weatherAlpha, elapsedMs)
 }
 
 export function getHoverZone(pixelX: number, pixelY: number, santaPresent: boolean): HoverZone {

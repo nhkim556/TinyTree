@@ -13,12 +13,14 @@ import { SchedulePopover } from './components/SchedulePopover'
 import { useMailbox } from './hooks/useMailbox'
 import {
   createSnowflakes,
+  createSnowWeather,
   getHoverZone,
   isOpaquePixel,
   PIXEL_HEIGHT,
   PIXEL_SCALE,
   PIXEL_WIDTH,
   renderTinyTreeScene,
+  stepSnowWeather,
   type HoverZone
 } from './pixelArt/sceneRenderer'
 
@@ -62,6 +64,8 @@ function loadLocalSchedules(): ScheduleItem[] {
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const flakesRef = useRef(createSnowflakes())
+  const snowWeatherRef = useRef(createSnowWeather())
+  const startMsRef = useRef<number | null>(null)
   const ignoreMouseRef = useRef<boolean | null>(null)
   const dragOriginRef = useRef<{ x: number; y: number } | null>(null)
 
@@ -179,19 +183,24 @@ export function App() {
   // Animation loop
   useEffect(() => {
     let rafId = 0
-    const startMs = performance.now()
+    if (startMsRef.current === null) {
+      startMsRef.current = performance.now()
+    }
 
     const loop = (nowMs: number): void => {
       const canvas = canvasRef.current
       const ctx = canvas?.getContext('2d', { willReadFrequently: true })
+      const elapsedMs = nowMs - (startMsRef.current ?? nowMs)
+      const weatherAlpha = stepSnowWeather(snowWeatherRef.current, elapsedMs)
       if (ctx) {
         renderTinyTreeScene(
           ctx,
           snapshot,
           flakesRef.current,
-          nowMs - startMs,
+          elapsedMs,
           hoverZone,
-          mailbox.unreadCount
+          mailbox.unreadCount,
+          weatherAlpha
         )
       }
       rafId = window.requestAnimationFrame(loop)

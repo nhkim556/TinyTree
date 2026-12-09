@@ -327,6 +327,14 @@ export const GIFT_PLUM: SpriteGrid = [
   '.kkkkkkk.'
 ]
 
+export const GIFT_SKY: SpriteGrid = [
+  '..rr.rr..',
+  '.kuuruuk.',
+  '.krrrrrk.',
+  '.kUUrUUk.',
+  '.kkkkkkk.'
+]
+
 // 13x18 Snowy Crimson Mailbox (flag down vs flag popped up)
 export const MAILBOX_IDLE: SpriteGrid = [
   '.............',
@@ -366,14 +374,14 @@ export const MAILBOX_UNREAD: SpriteGrid = [
   '...kkBBkk....'
 ]
 
-// 9x7 Cute Pixel Envelope floating above mailbox when unread
+// 9x7 Cute Pixel Envelope with sky-blue border floating above mailbox when unread
 export const ENVELOPE_SPRITE: SpriteGrid = [
-  'kkkkkkkkk',
-  'kwwwwwwwk',
-  'kwkwwwkwk',
-  'kwwkrkwwk',
-  'kwkwwwkwk',
-  'kwwwwwwwk',
-  'kkkkkkkkk'
+  'uuuuuuuuu',
+  'uwwwwwwwu',
+  'uwUwwwUwu',
+  'uwwUrUwwu',
+  'uwUwwwUwu',
+  'uwwwwwwwu',
+  'uuuuuuuuu'
 ]
 
