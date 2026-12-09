@@ -11,7 +11,8 @@ mac:
   target:
     - dmg
     - zip
-  hardenedRuntime: true
+  hardenedRuntime: false
+  identity: null
 win:
   target:
     - nsis

@@ -5,6 +5,7 @@
   "main": "./out/main/index.js",
   "author": "nhkim556",
   "license": "MIT",
+  "packageManager": "pnpm@12.21.0",
   "scripts": {
     "dev": "electron-vite dev",
     "dev:web": "vite --config vite.web.config.ts",
