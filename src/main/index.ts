@@ -1,27 +1,97 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, Tray } from 'electron'
-import { join } from 'path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { dirname, join } from 'path'
 import type { Letter, MailboxProfile, ScheduleItem } from '@shared/types'
 import { MailboxStore } from './mailboxStore'
 import { ScheduleStore } from './scheduleStore'
+import { TRAY_ICON_DATA_URL } from './trayIcon'
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let scheduleStore: ScheduleStore | null = null
 let mailboxStore: MailboxStore | null = null
+let alwaysOnTopEnabled = true
+let keepOnTopTimer: NodeJS.Timeout | null = null
 
 const OVERLAY_WIDTH = 380
 const OVERLAY_HEIGHT = 480
 
-function getDefaultPosition(): { x: number; y: number } {
-  const { workArea } = screen.getPrimaryDisplay()
+function getPosFilePath(): string {
+  return join(app.getPath('userData'), 'window-pos.json')
+}
+
+function getCornerPositionForDisplay(display: Electron.Display): { x: number; y: number } {
+  const { workArea } = display
   return {
     x: Math.round(workArea.x + workArea.width - OVERLAY_WIDTH - 16),
     y: Math.round(workArea.y + workArea.height - OVERLAY_HEIGHT - 12)
   }
 }
 
+function getCursorDisplayPosition(): { x: number; y: number } {
+  try {
+    const cursor = screen.getCursorScreenPoint()
+    const display = screen.getDisplayNearestPoint(cursor)
+    return getCornerPositionForDisplay(display)
+  } catch {
+    return getCornerPositionForDisplay(screen.getPrimaryDisplay())
+  }
+}
+
+function isPositionVisibleOnAnyDisplay(x: number, y: number): boolean {
+  const displays = screen.getAllDisplays()
+  return displays.some(({ workArea }) => {
+    const cx = x + OVERLAY_WIDTH / 2
+    const cy = y + OVERLAY_HEIGHT / 2
+    return (
+      cx >= workArea.x &&
+      cx <= workArea.x + workArea.width &&
+      cy >= workArea.y &&
+      cy <= workArea.y + workArea.height
+    )
+  })
+}
+
+function loadSavedPosition(): { x: number; y: number } {
+  try {
+    const file = getPosFilePath()
+    if (existsSync(file)) {
+      const parsed = JSON.parse(readFileSync(file, 'utf-8')) as { x?: number; y?: number }
+      if (
+        typeof parsed.x === 'number' &&
+        typeof parsed.y === 'number' &&
+        isPositionVisibleOnAnyDisplay(parsed.x, parsed.y)
+      ) {
+        return { x: Math.round(parsed.x), y: Math.round(parsed.y) }
+      }
+    }
+  } catch {
+    // Fall back to active cursor display corner
+  }
+  return getCursorDisplayPosition()
+}
+
+function savePosition(x: number, y: number): void {
+  try {
+    const file = getPosFilePath()
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, JSON.stringify({ x: Math.round(x), y: Math.round(y) }), 'utf-8')
+  } catch {
+    // Ignore disk write failures
+  }
+}
+
+function reinforceAlwaysOnTop(win: BrowserWindow, moveToFront = false): void {
+  if (win.isDestroyed() || !alwaysOnTopEnabled) return
+  // 'screen-saver' level is required on Windows 10/11 to stay above maximized Chrome/Electron/IDE windows
+  win.setAlwaysOnTop(true, 'screen-saver', 1)
+  if (moveToFront && win.isVisible()) {
+    win.moveTop()
+  }
+}
+
 function createOverlayWindow(): BrowserWindow {
-  const { x, y } = getDefaultPosition()
+  const { x, y } = loadSavedPosition()
 
   const win = new BrowserWindow({
     width: OVERLAY_WIDTH,
@@ -43,8 +113,21 @@ function createOverlayWindow(): BrowserWindow {
     }
   })
 
-  win.setAlwaysOnTop(true, 'floating')
+  reinforceAlwaysOnTop(win, true)
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+
+  win.once('ready-to-show', () => {
+    win.showInactive()
+    reinforceAlwaysOnTop(win, true)
+  })
+
+  win.on('show', () => {
+    reinforceAlwaysOnTop(win, true)
+  })
+
+  win.on('blur', () => {
+    reinforceAlwaysOnTop(win, false)
+  })
 
   if (process.env.ELECTRON_RENDERER_URL) {
     void win.loadURL(process.env.ELECTRON_RENDERER_URL)
@@ -52,23 +135,47 @@ function createOverlayWindow(): BrowserWindow {
     void win.loadFile(join(__dirname, '../renderer/index.html'))
   }
 
+  // Periodically reinforce topmost z-order on Windows without stealing keyboard focus
+  if (keepOnTopTimer) clearInterval(keepOnTopTimer)
+  keepOnTopTimer = setInterval(() => {
+    if (!win.isDestroyed() && win.isVisible() && alwaysOnTopEnabled) {
+      reinforceAlwaysOnTop(win, false)
+    }
+  }, 3000)
+  keepOnTopTimer.unref()
+
   return win
 }
 
-function createTray(): void {
-  const emptyIcon = nativeImage.createEmpty()
-  tray = new Tray(emptyIcon)
-  tray.setToolTip('TinyTree')
-  if (process.platform === 'darwin') {
-    tray.setTitle('🌳')
-  }
+function bringToFront(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (!mainWindow.isVisible()) mainWindow.show()
+  reinforceAlwaysOnTop(mainWindow, true)
+}
 
+function rebuildTrayMenu(): void {
+  if (!tray) return
   const menu = Menu.buildFromTemplate([
+    {
+      label: '맨 앞으로 가져오기',
+      click: () => bringToFront()
+    },
+    {
+      label: '현재 마우스 모니터로 이동',
+      click: () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return
+        const { x, y } = getCursorDisplayPosition()
+        mainWindow.setPosition(x, y)
+        savePosition(x, y)
+        bringToFront()
+      }
+    },
+    { type: 'separator' },
     {
       label: '우체통 열기/닫기',
       click: () => {
         if (!mainWindow || mainWindow.isDestroyed()) return
-        if (!mainWindow.isVisible()) mainWindow.show()
+        bringToFront()
         mainWindow.webContents.send('overlay:toggle-mailbox')
       }
     },
@@ -76,8 +183,22 @@ function createTray(): void {
       label: '일정 관리 열기/닫기',
       click: () => {
         if (!mainWindow || mainWindow.isDestroyed()) return
-        if (!mainWindow.isVisible()) mainWindow.show()
+        bringToFront()
         mainWindow.webContents.send('overlay:toggle-schedules')
+      }
+    },
+    {
+      label: '항상 위에 표시',
+      type: 'checkbox',
+      checked: alwaysOnTopEnabled,
+      click: (item) => {
+        alwaysOnTopEnabled = item.checked
+        if (!mainWindow || mainWindow.isDestroyed()) return
+        if (alwaysOnTopEnabled) {
+          reinforceAlwaysOnTop(mainWindow, true)
+        } else {
+          mainWindow.setAlwaysOnTop(false)
+        }
       }
     },
     {
@@ -87,16 +208,18 @@ function createTray(): void {
         if (mainWindow.isVisible()) {
           mainWindow.hide()
         } else {
-          mainWindow.show()
+          bringToFront()
         }
       }
     },
     {
-      label: '위치 초기화 (우하단)',
+      label: '위치 초기화 (기본 모니터 우하단)',
       click: () => {
         if (!mainWindow || mainWindow.isDestroyed()) return
-        const { x, y } = getDefaultPosition()
+        const { x, y } = getCornerPositionForDisplay(screen.getPrimaryDisplay())
         mainWindow.setPosition(x, y)
+        savePosition(x, y)
+        bringToFront()
       }
     },
     { type: 'separator' },
@@ -107,8 +230,15 @@ function createTray(): void {
       }
     }
   ])
-
   tray.setContextMenu(menu)
+}
+
+function createTray(): void {
+  const icon = nativeImage.createFromDataURL(TRAY_ICON_DATA_URL).resize({ width: 18, height: 18 })
+  tray = new Tray(icon)
+  tray.setToolTip('TinyTree')
+  tray.on('click', () => bringToFront())
+  rebuildTrayMenu()
 }
 
 function registerIpc(): void {
@@ -120,13 +250,17 @@ function registerIpc(): void {
   ipcMain.on('overlay:move-by', (_event, dx: number, dy: number) => {
     if (!mainWindow || mainWindow.isDestroyed()) return
     const [x, y] = mainWindow.getPosition()
-    mainWindow.setPosition(Math.round(x + dx), Math.round(y + dy))
+    const nx = Math.round(x + dx)
+    const ny = Math.round(y + dy)
+    mainWindow.setPosition(nx, ny)
+    savePosition(nx, ny)
   })
 
   ipcMain.on('overlay:reset-position', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return
-    const { x, y } = getDefaultPosition()
+    const { x, y } = getCursorDisplayPosition()
     mainWindow.setPosition(x, y)
+    savePosition(x, y)
   })
 
   ipcMain.handle('schedules:get', () => {
@@ -150,30 +284,41 @@ function registerIpc(): void {
   })
 }
 
-app.whenReady().then(() => {
-  const userDataDir = app.getPath('userData')
-  scheduleStore = new ScheduleStore(userDataDir)
-  mailboxStore = new MailboxStore(userDataDir)
-  registerIpc()
-  mainWindow = createOverlayWindow()
+// Prevent duplicate instances; launching again brings existing TinyTree to front
+const gotLock = app.requestSingleInstanceLock()
+if (!gotLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    bringToFront()
+  })
 
-  if (process.env.TINYXMAS_SMOKE_TEST === '1' || process.env.TINYTREE_SMOKE_TEST === '1') {
-    mainWindow.webContents.once('did-finish-load', () => {
-      setTimeout(() => {
-        app.quit()
-      }, 300)
-    })
-    return
-  }
+  app.whenReady().then(() => {
+    const userDataDir = app.getPath('userData')
+    scheduleStore = new ScheduleStore(userDataDir)
+    mailboxStore = new MailboxStore(userDataDir)
+    registerIpc()
+    mainWindow = createOverlayWindow()
 
-  try {
-    createTray()
-  } catch {
-    // Tray may not be available in minimal headless environments
-  }
-})
+    if (process.env.TINYXMAS_SMOKE_TEST === '1' || process.env.TINYTREE_SMOKE_TEST === '1') {
+      mainWindow.webContents.once('did-finish-load', () => {
+        setTimeout(() => {
+          app.quit()
+        }, 300)
+      })
+      return
+    }
+
+    try {
+      createTray()
+    } catch {
+      // Tray may not be available in minimal headless environments
+    }
+  })
+}
 
 app.on('window-all-closed', () => {
+  if (keepOnTopTimer) clearInterval(keepOnTopTimer)
   if (process.platform !== 'darwin') {
     app.quit()
   }

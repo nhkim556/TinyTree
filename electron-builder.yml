@@ -3,20 +3,28 @@ productName: TinyTree
 directories:
   buildResources: build
   output: dist
+electronLanguages:
+  - en
+  - ko
 files:
-  - out/**/*
+  - out/main/**/*
+  - out/preload/**/*
+  - out/renderer/**/*
   - package.json
+  - "!out/server/**"
+  - "!node_modules/ws/**"
 mac:
+  icon: build/icon.png
   category: public.app-category.lifestyle
   target:
     - dmg
-    - zip
   hardenedRuntime: false
   identity: null
 win:
+  icon: build/icon.ico
   target:
     - nsis
-    - portable
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  runAfterFinish: true
