@@ -2,6 +2,7 @@ import type { SceneSnapshot } from '@shared/types'
 import { drawSprite, type Palette, type SpriteGrid } from '../pixelArt/sprites'
 import { drawScheduleFireworks } from './fireworks'
 import { drawSharedMailbox } from './mailboxRenderer'
+import { drawStreetlampClock, isStreetlampClockHit } from './streetlampClock'
 import {
   PIXEL_HEIGHT,
   PIXEL_WIDTH,
@@ -488,12 +489,12 @@ export const springTheme: ThemePack = {
   icon: '🌸',
   labels: {
     rareVisitorBubble: '🐱 야옹~ 치즈 고양이가 놀러왔어요!',
-    propsHint: '🧺 클릭해서 일정 열기',
+    propsHint: '🧺 개화 진행에 따라 피크닉 소품이 완성돼요!',
     leftCompanionHint: '🐰 토끼가 깡총깡총!',
     rightCompanionHint: '🐿️ 다람쥐가 벚꽃 구경 중!',
-    treeWorkingHint: (pct, rangeLabel) => `🌸 벚꽃 개화 ${pct}% (${rangeLabel})`,
-    treeDoneHint: (endLabel) => `🌸 벚꽃 만개 & 피크닉 완성! (${endLabel})`,
-    treeBeforeWorkHint: (startTime) => `🌸 ${startTime}부터 벚꽃이 하나둘 피어나요`,
+    treeWorkingHint: (pct, rangeLabel) => `🌸 개화 ${pct}% (${rangeLabel}) · 클릭해서 시간 설정`,
+    treeDoneHint: (endLabel) => `🌸 벚꽃 만개! (${endLabel}) · 클릭해서 시간 설정`,
+    treeBeforeWorkHint: (startTime) => `🌸 ${startTime} 시작 예정 · 클릭해서 시간 설정`,
     preset11Label: '11:00 🐱',
     preset17Label: '17:00 🐱',
     preset22Label: '22:00 🏮'
@@ -502,14 +503,24 @@ export const springTheme: ThemePack = {
     ctx.imageSmoothingEnabled = false
     ctx.clearRect(0, 0, PIXEL_WIDTH, PIXEL_HEIGHT)
 
+    const celebrating = snapshot.completionCelebration
     drawGrassGround(ctx)
-    if (snapshot.lightMode === 'urgent-blink') {
+    if (snapshot.lightMode === 'urgent-blink' || celebrating) {
       drawScheduleFireworks(ctx, elapsedMs)
     }
 
-    // Left Bunny
-    const bunnyHop = Math.floor(elapsedMs / 750) % 4 === 0
-    drawSprite(ctx, bunnyHop ? BUNNY_HOP : BUNNY_IDLE, SPRING_PALETTE, 8, bunnyHop ? 97 : 98)
+    // Left Bunny (dances & wiggles joyfully during completion celebration!)
+    const bunnyWiggleX = celebrating ? Math.round(Math.sin(elapsedMs / 130) * 1.6) : 0
+    const bunnyHop = celebrating
+      ? Math.floor(elapsedMs / 160) % 2 === 0
+      : Math.floor(elapsedMs / 750) % 4 === 0
+    drawSprite(
+      ctx,
+      bunnyHop ? BUNNY_HOP : BUNNY_IDLE,
+      SPRING_PALETTE,
+      8 + bunnyWiggleX,
+      bunnyHop ? (celebrating ? 95 : 97) : 98
+    )
 
     // Shared Mailbox with pastel blossom cap + sky-blue blinking envelope
     drawSharedMailbox(ctx, unreadLetterCount, hoverZone === 'mailbox', elapsedMs, 'blossom')
@@ -519,21 +530,31 @@ export const springTheme: ThemePack = {
     drawLanterns(ctx, snapshot, elapsedMs)
 
     // Progressive picnic props beneath the tree
-    drawPicnicProps(ctx, snapshot.decorationProgress, hoverZone === 'props', elapsedMs)
+    drawPicnicProps(ctx, snapshot.decorationProgress, hoverZone === 'props' || celebrating, elapsedMs)
 
     // Cozy garden lanterns flanking the picnic
     drawGardenLantern(ctx, 44, 113, snapshot.candleGlow, elapsedMs, 1)
     drawGardenLantern(ctx, 110, 113, snapshot.candleGlow, elapsedMs, 2)
 
-    // Daytime songbirds fluttering around the blooming branches (09:00 ~ 18:00)
+    // Daytime songbirds fluttering around the blooming branches
     drawSpringBirds(ctx, snapshot, elapsedMs)
 
-    // Right Squirrel (hops excitedly when Cheese Cat visits or schedule is imminent!)
-    const excited = snapshot.santaPresent || snapshot.lightMode === 'urgent-blink'
-    const sqHop = excited && Math.floor(elapsedMs / 240) % 2 === 0
-    drawSprite(ctx, sqHop ? SQUIRREL_HOP : SQUIRREL_IDLE, SPRING_PALETTE, 125, sqHop ? 98 : 100)
+    // Vintage streetlamp clock (opens schedule alerts)
+    drawStreetlampClock(ctx, snapshot, hoverZone === 'clock', elapsedMs, 'spring')
 
-    // Rare Cheese Cat visit at 11:00 and 17:00
+    // Right Squirrel (hops & wiggles excitedly on completion celebration, Cheese Cat visit, or schedule alert!)
+    const excited = snapshot.santaPresent || snapshot.lightMode === 'urgent-blink' || celebrating
+    const sqWiggleX = celebrating ? Math.round(Math.cos(elapsedMs / 130) * 1.6) : 0
+    const sqHop = excited && Math.floor(elapsedMs / (celebrating ? 150 : 240)) % 2 === 0
+    drawSprite(
+      ctx,
+      sqHop ? SQUIRREL_HOP : SQUIRREL_IDLE,
+      SPRING_PALETTE,
+      125 + sqWiggleX,
+      sqHop ? (celebrating ? 96 : 98) : 100
+    )
+
+    // Rare Cheese Cat visit
     drawCheeseCat(ctx, snapshot, elapsedMs)
 
     // Random intermittent falling cherry blossom petals
@@ -541,11 +562,12 @@ export const springTheme: ThemePack = {
   },
   getHoverZone(pixelX: number, pixelY: number, rareVisitorPresent: boolean): HoverZone {
     if (pixelX >= 24 && pixelX <= 40 && pixelY >= 84 && pixelY <= 116) return 'mailbox'
+    if (isStreetlampClockHit(pixelX, pixelY) && !(pixelX <= 141 && pixelY >= 94)) return 'clock'
     if (rareVisitorPresent && pixelX >= 32 && pixelX <= 56 && pixelY >= 92 && pixelY <= 116) {
       return 'rareVisitor'
     }
     if (pixelX >= 55 && pixelX <= 106 && pixelY >= 102 && pixelY <= 116) return 'props'
-    if (pixelX >= 122 && pixelX <= 145 && pixelY >= 94 && pixelY <= 116) return 'rightCompanion'
+    if (pixelX >= 122 && pixelX <= 143 && pixelY >= 94 && pixelY <= 116) return 'rightCompanion'
     if (pixelX >= 6 && pixelX <= 23 && pixelY >= 95 && pixelY <= 116) return 'leftCompanion'
     if (pixelX >= 50 && pixelX <= 110 && pixelY >= 20 && pixelY <= 104) return 'tree'
     return 'none'

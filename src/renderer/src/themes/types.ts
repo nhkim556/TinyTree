@@ -7,6 +7,7 @@ export const PIXEL_SCALE = 2
 export type HoverZone =
   | 'none'
   | 'tree'
+  | 'clock'
   | 'props'
   | 'mailbox'
   | 'rareVisitor'

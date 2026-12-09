@@ -274,6 +274,18 @@ body,
   color: #f0fdf4;
 }
 
+.mini-btn.soft-confirm {
+  background: rgba(51, 65, 85, 0.72);
+  border-color: #64748b;
+  color: #cbd5e1;
+}
+
+.mini-btn.soft-confirm:hover {
+  background: rgba(71, 85, 105, 0.85);
+  border-color: #94a3b8;
+  color: #f8fafc;
+}
+
 .mini-btn.accent {
   background: #7c2d12;
   border-color: #fb923c;
@@ -676,7 +688,7 @@ body,
 .upcoming-pill {
   position: absolute;
   right: 2px;
-  bottom: 94px;
+  bottom: 152px;
   z-index: 11;
   display: inline-flex;
   align-items: center;
@@ -685,7 +697,7 @@ body,
   padding: 3px 7px;
   border-radius: 8px;
   border: 1.5px solid #475569;
-  background: rgba(15, 23, 42, 0.8);
+  background: rgba(15, 23, 42, 0.84);
   color: #f8fafc;
   font-size: 11px;
   font-weight: 600;
@@ -810,6 +822,21 @@ body,
   color: #e2e8f0;
 }
 
+.decor-popover-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.decor-time-labels {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
 .decor-range-badge {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 10.5px;
@@ -849,6 +876,94 @@ body,
   font-size: 10px;
   line-height: 1.35;
   color: #94a3b8;
+}
+
+.mailbox-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.mailbox-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.filter-chip {
+  border: 1px solid #334155;
+  background: rgba(30, 41, 59, 0.85);
+  color: #94a3b8;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.filter-chip:hover {
+  border-color: #64748b;
+  color: #e2e8f0;
+}
+
+.filter-chip.active {
+  border-color: #38bdf8;
+  background: rgba(2, 132, 199, 0.3);
+  color: #e0f2fe;
+}
+
+.clear-read-btn {
+  border: none;
+  background: transparent;
+  color: #fca5a5;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 3px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.clear-read-btn:hover {
+  text-decoration: underline;
+  color: #fecaca;
+}
+
+.mailbox-list {
+  max-height: 176px;
+}
+
+.letter-row-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.star-btn {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1;
+  padding: 1px 2px;
+  cursor: pointer;
+}
+
+.star-btn:hover {
+  color: #fde047;
+}
+
+.star-btn.active {
+  color: #fde047;
+}
+
+.mini-btn.star-active {
+  border-color: #facc15;
+  background: rgba(161, 98, 7, 0.35);
+  color: #fef08a;
 }
 
 

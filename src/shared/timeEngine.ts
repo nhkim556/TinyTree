@@ -230,6 +230,17 @@ export function computeAmbientLightBrightness(phase: TimeOfDayPhase): number {
   }
 }
 
+export const COMPLETION_CELEBRATION_MINUTES = 2
+
+export function isCompletionCelebration(
+  date: Date,
+  config: TinyTreeConfig = DEFAULT_CONFIG
+): boolean {
+  const mins = getMinutesSinceMidnight(date)
+  const { end } = getElfWorkRangeMinutes(config)
+  return mins >= end && mins < end + COMPLETION_CELEBRATION_MINUTES
+}
+
 export function evaluateScene(
   now: Date,
   schedules: ScheduleItem[],
@@ -241,6 +252,7 @@ export function evaluateScene(
   const santaPresent = isSantaPresent(now, config)
   const santaVisitProgress = santaPresent ? getSantaVisitProgress(now, config) : 0
   const imminentSchedules = getImminentSchedules(now, schedules)
+  const completionCelebration = isCompletionCelebration(now, config)
 
   const { start: workStartMin } = getElfWorkRangeMinutes(config)
   let lightMode: LightMode = 'ambient-twinkle'
@@ -262,6 +274,7 @@ export function evaluateScene(
     candleGlow: computeCandleGlow(phase),
     ambientLightBrightness: computeAmbientLightBrightness(phase),
     lightMode,
+    completionCelebration,
     imminentSchedules
   }
 }

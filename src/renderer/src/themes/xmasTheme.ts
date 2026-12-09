@@ -21,6 +21,7 @@ import {
 } from '../pixelArt/sprites'
 import { drawScheduleFireworks } from './fireworks'
 import { drawSharedMailbox } from './mailboxRenderer'
+import { drawStreetlampClock, isStreetlampClockHit } from './streetlampClock'
 import {
   PIXEL_HEIGHT,
   PIXEL_WIDTH,
@@ -269,18 +270,41 @@ function drawGifts(
   ctx: CanvasRenderingContext2D,
   progress: number,
   hoverProps: boolean,
+  celebrating: boolean,
   elapsedMs: number
 ): void {
-  const bounce = hoverProps ? Math.round(Math.abs(Math.sin(elapsedMs / 160)) * -2) : 0
+  const bounce = hoverProps
+    ? Math.round(Math.abs(Math.sin(elapsedMs / 160)) * -2)
+    : celebrating
+      ? Math.round(Math.abs(Math.sin(elapsedMs / 180)) * -2)
+      : 0
+  const altBounce = celebrating ? Math.round(Math.abs(Math.cos(elapsedMs / 180)) * -2) : hoverProps ? bounce : 0
   if (progress >= 0.15) drawSprite(ctx, GIFT_RED, PALETTE, 56, 105 + bounce)
-  if (progress >= 0.42) drawSprite(ctx, GIFT_TEAL, PALETTE, 69, 104 + (hoverProps ? bounce : 0))
+  if (progress >= 0.42) drawSprite(ctx, GIFT_TEAL, PALETTE, 69, 104 + altBounce)
   if (progress >= 0.68) drawSprite(ctx, GIFT_PLUM, PALETTE, 92, 107 + bounce)
-  if (progress >= 0.9) drawSprite(ctx, GIFT_SKY, PALETTE, 81, 108 + (hoverProps ? bounce : 0))
+  if (progress >= 0.9) drawSprite(ctx, GIFT_SKY, PALETTE, 81, 108 + altBounce)
 }
 
 function drawElves(ctx: CanvasRenderingContext2D, snapshot: SceneSnapshot, elapsedMs: number): void {
-  if (!snapshot.elvesWorking) return
+  if (!snapshot.elvesWorking && !snapshot.completionCelebration) return
   const t = elapsedMs / 1000
+
+  // Joyful finale dance when tree decorating finishes!
+  if (snapshot.completionCelebration) {
+    const danceFrame = Math.floor(elapsedMs / 150) % 2 === 0
+    const sway = Math.round(Math.sin(elapsedMs / 130) * 2)
+    const hopA = danceFrame ? -3 : 0
+    const hopB = danceFrame ? 0 : -3
+    drawSprite(ctx, danceFrame ? ELF_GREEN_A : ELF_GREEN_B, PALETTE, 46 + sway, 98 + hopA, sway < 0)
+    drawSprite(ctx, danceFrame ? ELF_RED_B : ELF_RED_A, PALETTE, 103 - sway, 98 + hopB, sway > 0)
+
+    // Celebratory sparkles above both cheering elves
+    ctx.fillStyle = '#fde047'
+    ctx.fillRect(49 + sway, 92 + hopA, 1, 2)
+    ctx.fillRect(106 - sway, 92 + hopB, 1, 2)
+    return
+  }
+
   const frame = Math.floor(elapsedMs / 320) % 2 === 0
 
   // Wooden ladder
@@ -333,10 +357,12 @@ function drawSanta(ctx: CanvasRenderingContext2D, snapshot: SceneSnapshot, elaps
 }
 
 function drawRudolph(ctx: CanvasRenderingContext2D, snapshot: SceneSnapshot, elapsedMs: number): void {
-  const excited = snapshot.santaPresent || snapshot.lightMode === 'urgent-blink'
-  const isHop = excited && Math.floor(elapsedMs / 220) % 2 === 0
-  const rx = 123
-  const ry = isHop ? 92 : 94
+  const celebrating = snapshot.completionCelebration
+  const excited = snapshot.santaPresent || snapshot.lightMode === 'urgent-blink' || celebrating
+  const isHop = excited && Math.floor(elapsedMs / (celebrating ? 150 : 220)) % 2 === 0
+  const wiggleX = celebrating ? Math.round(Math.sin(elapsedMs / 130) * 1.6) : 0
+  const rx = 123 + wiggleX
+  const ry = isHop ? (celebrating ? 91 : 92) : 94
   drawSprite(ctx, isHop ? RUDOLPH_HOP : RUDOLPH_IDLE, PALETTE, rx, ry)
 
   const noseBright = Math.sin(elapsedMs / (excited ? 140 : 420)) > -0.2
@@ -379,12 +405,12 @@ export const xmasTheme: ThemePack = {
   icon: '🎄',
   labels: {
     rareVisitorBubble: '🎅 호호호! 산타가 찾아왔어요!',
-    propsHint: '🎁 클릭해서 일정 열기',
+    propsHint: '🎁 꾸미기 진행에 따라 선물이 완성돼요!',
     leftCompanionHint: '⛄ 눈사람이 인사해요!',
     rightCompanionHint: '🦌 반짝반짝 루돌프 코!',
-    treeWorkingHint: (pct, rangeLabel) => `🎄 엘프 꾸미기 ${pct}% (${rangeLabel})`,
-    treeDoneHint: (endLabel) => `🎄 오늘 트리 완성! (${endLabel} 퇴근 완료)`,
-    treeBeforeWorkHint: (startTime) => `🎄 ${startTime}부터 엘프들이 꾸밀 예정이에요`,
+    treeWorkingHint: (pct, rangeLabel) => `🎄 꾸미기 ${pct}% (${rangeLabel}) · 클릭해서 시간 설정`,
+    treeDoneHint: (endLabel) => `🎄 오늘 트리 완성! (${endLabel}) · 클릭해서 시간 설정`,
+    treeBeforeWorkHint: (startTime) => `🎄 ${startTime} 시작 예정 · 클릭해서 시간 설정`,
     preset11Label: '11:00 🎅',
     preset17Label: '17:00 🎅',
     preset22Label: '22:00 ❄️'
@@ -393,29 +419,45 @@ export const xmasTheme: ThemePack = {
     ctx.imageSmoothingEnabled = false
     ctx.clearRect(0, 0, PIXEL_WIDTH, PIXEL_HEIGHT)
 
+    const celebrating = snapshot.completionCelebration
     drawSnowGround(ctx)
-    if (snapshot.lightMode === 'urgent-blink') {
+    if (snapshot.lightMode === 'urgent-blink' || celebrating) {
       drawScheduleFireworks(ctx, elapsedMs)
     }
-    drawSprite(ctx, Math.floor(elapsedMs / 650) % 5 === 0 ? SNOWMAN_WAVE : SNOWMAN_IDLE, PALETTE, 8, 96)
+
+    const snowmanWiggleX = celebrating ? Math.round(Math.sin(elapsedMs / 130) * 1.6) : 0
+    const snowmanHopY = celebrating && Math.floor(elapsedMs / 160) % 2 === 0 ? -2 : 0
+    const snowmanWave = celebrating
+      ? Math.floor(elapsedMs / 160) % 2 === 0
+      : Math.floor(elapsedMs / 650) % 5 === 0
+    drawSprite(
+      ctx,
+      snowmanWave ? SNOWMAN_WAVE : SNOWMAN_IDLE,
+      PALETTE,
+      8 + snowmanWiggleX,
+      96 + snowmanHopY
+    )
+
     drawSharedMailbox(ctx, unreadLetterCount, hoverZone === 'mailbox', elapsedMs, 'snow')
     drawTree(ctx, snapshot.decorationProgress, elapsedMs)
     drawLights(ctx, snapshot, elapsedMs)
-    drawGifts(ctx, snapshot.decorationProgress, hoverZone === 'props', elapsedMs)
+    drawGifts(ctx, snapshot.decorationProgress, hoverZone === 'props', celebrating, elapsedMs)
     drawCandle(ctx, 43, 113, 8, snapshot.candleGlow, elapsedMs, 1)
     drawCandle(ctx, 108, 114, 6, snapshot.candleGlow, elapsedMs, 2)
     drawElves(ctx, snapshot, elapsedMs)
+    drawStreetlampClock(ctx, snapshot, hoverZone === 'clock', elapsedMs, 'winter')
     drawRudolph(ctx, snapshot, elapsedMs)
     drawSanta(ctx, snapshot, elapsedMs)
     drawSnow(ctx, particles, snapshot.snowIntensity, weatherAlpha, elapsedMs)
   },
   getHoverZone(pixelX: number, pixelY: number, rareVisitorPresent: boolean): HoverZone {
     if (pixelX >= 24 && pixelX <= 40 && pixelY >= 84 && pixelY <= 116) return 'mailbox'
+    if (isStreetlampClockHit(pixelX, pixelY) && !(pixelX <= 141 && pixelY >= 92)) return 'clock'
     if (rareVisitorPresent && pixelX >= 30 && pixelX <= 56 && pixelY >= 90 && pixelY <= 116) {
       return 'rareVisitor'
     }
     if (pixelX >= 54 && pixelX <= 102 && pixelY >= 102 && pixelY <= 116) return 'props'
-    if (pixelX >= 120 && pixelX <= 145 && pixelY >= 90 && pixelY <= 116) return 'rightCompanion'
+    if (pixelX >= 120 && pixelX <= 143 && pixelY >= 90 && pixelY <= 116) return 'rightCompanion'
     if (pixelX >= 6 && pixelX <= 24 && pixelY >= 94 && pixelY <= 116) return 'leftCompanion'
     if (pixelX >= 52 && pixelX <= 108 && pixelY >= 15 && pixelY <= 105) return 'tree'
     return 'none'

@@ -14,27 +14,31 @@ import type {
 } from '@shared/types'
 
 const LOCAL_MAILBOX_KEY = 'tinytree:mailbox'
+const LOCAL_DISMISSED_LETTERS_KEY = 'tinytree:dismissed-letters'
+const MAX_DISMISSED_IDS = 200
 
-const SAMPLE_LETTERS: Array<{ fromNickname: string; fromCode: string; stamp: LetterStamp; body: string }> = [
-  {
-    fromNickname: '산타요정 민지',
-    fromCode: 'XMAS-7M2K',
-    stamp: 'santa',
-    body: '메리 크리스마스! 오늘 하루도 수고 많았어 🎄 퇴근 전에 따뜻한 코코아 한 잔 꼭 마셔!'
-  },
-  {
-    fromNickname: '루돌프 팀장',
-    fromCode: 'XMAS-4R9P',
-    stamp: 'rudolph',
-    body: '눈 내리는 거 봤어? 트리 전구 너무 예쁘다 ✨ 이따가 저녁에 잠깐 수다 떨자!'
-  },
-  {
-    fromNickname: '눈사람 지훈',
-    fromCode: 'XMAS-8S5Q',
-    stamp: 'snowman',
-    body: '올해 같이 고생해서 고마워! 내년에도 재밌는 거 많이 만들자 ⛄'
+function loadDismissedIds(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_DISMISSED_LETTERS_KEY)
+    if (!raw) return new Set()
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed)) {
+      return new Set(parsed.filter((id): id is string => typeof id === 'string'))
+    }
+  } catch {
+    // ignore storage errors
   }
-]
+  return new Set()
+}
+
+function saveDismissedIds(ids: Set<string>): void {
+  try {
+    const list = Array.from(ids).slice(-MAX_DISMISSED_IDS)
+    window.localStorage.setItem(LOCAL_DISMISSED_LETTERS_KEY, JSON.stringify(list))
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function loadLocalMailbox(): MailboxState {
   try {
@@ -78,12 +82,27 @@ function toWsUrl(httpUrl: string, code: string): string {
   return `${wsBase}?code=${encodeURIComponent(code)}`
 }
 
-function mergeLetters(existing: Letter[], incoming: Letter[]): Letter[] {
+function mergeLetters(
+  existing: Letter[],
+  incoming: Letter[],
+  dismissedIds?: Set<string>
+): Letter[] {
   const byId = new Map<string, Letter>()
   for (const l of existing) byId.set(l.id, l)
   for (const l of incoming) {
+    if (dismissedIds?.has(l.id)) continue
     const prev = byId.get(l.id)
-    byId.set(l.id, prev ? { ...prev, ...l, readAt: prev.readAt ?? l.readAt } : l)
+    byId.set(
+      l.id,
+      prev
+        ? {
+            ...prev,
+            ...l,
+            readAt: prev.readAt ?? l.readAt,
+            archived: prev.archived ?? l.archived
+          }
+        : l
+    )
   }
   return Array.from(byId.values()).sort(
     (a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime()
@@ -103,8 +122,9 @@ export interface UseMailboxResult {
   ) => Promise<{ ok: boolean; message: string }>
   sendAnonymousCheer: (presetId: string) => Promise<{ ok: boolean; message: string }>
   markAsRead: (letterId: string) => void
+  toggleArchiveLetter: (letterId: string) => void
+  clearReadLetters: () => void
   deleteLetter: (letterId: string) => void
-  simulateIncomingLetter: () => void
 }
 
 export function useMailbox(): UseMailboxResult {
@@ -112,7 +132,7 @@ export function useMailbox(): UseMailboxResult {
   const [letters, setLetters] = useState<Letter[]>([])
   const [hydrated, setHydrated] = useState(false)
   const [connected, setConnected] = useState(false)
-  const sampleIdxRef = useRef(0)
+  const dismissedIdsRef = useRef<Set<string>>(loadDismissedIds())
 
   const effectiveServerUrl = profile.serverUrl.trim() || DEFAULT_POST_SERVER_URL
   const acceptAnonymous = profile.acceptAnonymous !== false
@@ -192,7 +212,7 @@ export function useMailbox(): UseMailboxResult {
           const filtered = acceptAnonymousRef.current
             ? data.letters
             : data.letters.filter((l) => !l.isAnonymous)
-          persistLetters((prev) => mergeLetters(prev, filtered))
+          persistLetters((prev) => mergeLetters(prev, filtered, dismissedIdsRef.current))
         }
       } catch {
         // Server offline -> remain cleanly in local mode
@@ -219,7 +239,7 @@ export function useMailbox(): UseMailboxResult {
           const event = JSON.parse(String(ev.data)) as PostOfficeServerEvent
           if (event.type === 'letter:new') {
             if (event.letter.isAnonymous && !acceptAnonymousRef.current) return
-            persistLetters((prev) => mergeLetters(prev, [event.letter]))
+            persistLetters((prev) => mergeLetters(prev, [event.letter], dismissedIdsRef.current))
           } else if (event.type === 'letter:read') {
             persistLetters((prev) =>
               prev.map((l) =>
@@ -381,27 +401,42 @@ export function useMailbox(): UseMailboxResult {
     [connected, effectiveServerUrl, persistLetters]
   )
 
-  const deleteLetter = useCallback(
+  const toggleArchiveLetter = useCallback(
     (letterId: string) => {
-      persistLetters((prev) => prev.filter((l) => l.id !== letterId))
+      persistLetters((prev) =>
+        prev.map((l) => (l.id === letterId ? { ...l, archived: !l.archived } : l))
+      )
     },
     [persistLetters]
   )
 
-  const simulateIncomingLetter = useCallback(() => {
-    const sample = SAMPLE_LETTERS[sampleIdxRef.current % SAMPLE_LETTERS.length]
-    sampleIdxRef.current += 1
-    const letter: Letter = {
-      id: `demo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      fromCode: sample.fromCode,
-      fromNickname: sample.fromNickname,
-      toCode: profile.myCode,
-      body: sample.body,
-      stamp: sample.stamp,
-      sentAt: new Date().toISOString()
-    }
-    persistLetters((prev) => mergeLetters(prev, [letter]))
-  }, [persistLetters, profile.myCode])
+  const clearReadLetters = useCallback(() => {
+    persistLetters((prev) => {
+      let changed = false
+      const kept: Letter[] = []
+      for (const l of prev) {
+        if (l.readAt && !l.archived) {
+          dismissedIdsRef.current.add(l.id)
+          changed = true
+        } else {
+          kept.push(l)
+        }
+      }
+      if (changed) {
+        saveDismissedIds(dismissedIdsRef.current)
+      }
+      return kept
+    })
+  }, [persistLetters])
+
+  const deleteLetter = useCallback(
+    (letterId: string) => {
+      dismissedIdsRef.current.add(letterId)
+      saveDismissedIds(dismissedIdsRef.current)
+      persistLetters((prev) => prev.filter((l) => l.id !== letterId))
+    },
+    [persistLetters]
+  )
 
   const unreadCount = useMemo(
     () => letters.filter((l) => !l.readAt).length,
@@ -417,7 +452,8 @@ export function useMailbox(): UseMailboxResult {
     sendLetter,
     sendAnonymousCheer,
     markAsRead,
-    deleteLetter,
-    simulateIncomingLetter
+    toggleArchiveLetter,
+    clearReadLetters,
+    deleteLetter
   }
 }

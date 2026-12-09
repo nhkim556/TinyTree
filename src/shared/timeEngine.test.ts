@@ -162,5 +162,11 @@ describe('TinyTree timeEngine', () => {
 
     expect(computeDecorationProgress(localDate(19, 30), customConfig)).toBe(1)
     expect(areElvesWorking(localDate(19, 30), customConfig)).toBe(false)
+
+    // Completion celebration fireworks & dancing last 2 minutes after end time
+    expect(evaluateScene(localDate(19, 29), [], customConfig).completionCelebration).toBe(false)
+    expect(evaluateScene(localDate(19, 30), [], customConfig).completionCelebration).toBe(true)
+    expect(evaluateScene(localDate(19, 31), [], customConfig).completionCelebration).toBe(true)
+    expect(evaluateScene(localDate(19, 32), [], customConfig).completionCelebration).toBe(false)
   })
 })

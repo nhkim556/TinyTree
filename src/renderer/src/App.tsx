@@ -16,6 +16,7 @@ import {
   resolveThemeId
 } from '@shared/timeEngine'
 import type { DecorSchedule, ScheduleItem, ThemePreference } from '@shared/types'
+import { DecorSchedulePopover } from './components/DecorSchedulePopover'
 import { MailboxPopover } from './components/MailboxPopover'
 import { getScheduleLabelMeta, SchedulePopover } from './components/SchedulePopover'
 import { useMailbox } from './hooks/useMailbox'
@@ -42,7 +43,7 @@ const DEFAULT_DECOR_SCHEDULE: DecorSchedule = {
   endMinute: 0
 }
 
-type ActivePanel = 'none' | 'schedules' | 'mailbox'
+type ActivePanel = 'none' | 'schedules' | 'mailbox' | 'decor'
 
 function loadLocalSchedules(): ScheduleItem[] {
   try {
@@ -374,8 +375,10 @@ export function App() {
   const handleCanvasClick = (): void => {
     if (hoverZone === 'mailbox') {
       togglePanel('mailbox')
-    } else if (hoverZone === 'props' || hoverZone === 'tree') {
+    } else if (hoverZone === 'clock') {
       togglePanel('schedules')
+    } else if (hoverZone === 'tree') {
+      togglePanel('decor')
     }
   }
 
@@ -415,6 +418,9 @@ export function App() {
     }
     if (hoverZone === 'mailbox') {
       return { kind: 'hint' as const, text: '📮 우체통 열기 / 편지 쓰기' }
+    }
+    if (hoverZone === 'clock') {
+      return { kind: 'hint' as const, text: '🕰️ 가로등 시계 · 클릭해서 일정 등록' }
     }
     if (hoverZone === 'props') {
       return { kind: 'hint' as const, text: themePack.labels.propsHint }
@@ -458,7 +464,7 @@ export function App() {
   ])
 
   const isCanvasClickable =
-    hoverZone === 'mailbox' || hoverZone === 'props' || hoverZone === 'tree'
+    hoverZone === 'mailbox' || hoverZone === 'clock' || hoverZone === 'tree'
 
   if (isCollapsed) {
     const reopenLabel = urgentItem
@@ -514,8 +520,20 @@ export function App() {
             onSendLetter={mailbox.sendLetter}
             onSendAnonymousCheer={mailbox.sendAnonymousCheer}
             onMarkRead={mailbox.markAsRead}
+            onToggleArchive={mailbox.toggleArchiveLetter}
+            onClearRead={mailbox.clearReadLetters}
             onDeleteLetter={mailbox.deleteLetter}
-            onSimulateIncoming={mailbox.simulateIncomingLetter}
+            onClose={() => setActivePanel('none')}
+          />
+        )}
+
+        {activePanel === 'decor' && (
+          <DecorSchedulePopover
+            decorSchedule={decorSchedule}
+            decorationProgress={snapshot.decorationProgress}
+            elvesWorking={snapshot.elvesWorking}
+            themeIcon={themePack.icon}
+            onUpdateDecorSchedule={updateDecorSchedule}
             onClose={() => setActivePanel('none')}
           />
         )}
@@ -525,8 +543,6 @@ export function App() {
             now={now}
             schedules={schedules}
             imminentIds={imminentIds}
-            decorSchedule={decorSchedule}
-            onUpdateDecorSchedule={updateDecorSchedule}
             onAdd={handleAddSchedule}
             onAcknowledge={handleAcknowledge}
             onDelete={handleDeleteSchedule}

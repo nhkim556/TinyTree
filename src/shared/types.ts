@@ -66,6 +66,8 @@ export interface SceneSnapshot {
   ambientLightBrightness: number
   /** Tree light animation mode */
   lightMode: LightMode
+  /** True for 2 minutes right after the configured tree decorating end time */
+  completionCelebration: boolean
   /** Schedules currently triggering the imminent alert */
   imminentSchedules: ScheduleItem[]
 }
@@ -91,6 +93,8 @@ export interface Letter {
   readAt?: string
   /** True for anonymous preset cheer letters broadcast to all TinyTree users */
   isAnonymous?: boolean
+  /** True when user starred/archived this letter to keep it safe */
+  archived?: boolean
 }
 
 export interface AnonymousLetterPreset {

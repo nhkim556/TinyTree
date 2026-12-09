@@ -16,10 +16,13 @@ interface MailboxPopoverProps {
   ) => Promise<{ ok: boolean; message: string }>
   onSendAnonymousCheer: (presetId: string) => Promise<{ ok: boolean; message: string }>
   onMarkRead: (letterId: string) => void
+  onToggleArchive: (letterId: string) => void
+  onClearRead: () => void
   onDeleteLetter: (letterId: string) => void
-  onSimulateIncoming: () => void
   onClose: () => void
 }
+
+type InboxFilter = 'all' | 'unread' | 'archived'
 
 const STAMPS: readonly LetterStamp[] = [
   'tree',
@@ -41,11 +44,13 @@ export function MailboxPopover({
   onSendLetter,
   onSendAnonymousCheer,
   onMarkRead,
+  onToggleArchive,
+  onClearRead,
   onDeleteLetter,
-  onSimulateIncoming,
   onClose
 }: MailboxPopoverProps) {
   const [tab, setTab] = useState<'inbox' | 'compose'>('inbox')
+  const [inboxFilter, setInboxFilter] = useState<InboxFilter>('all')
   const [composeMode, setComposeMode] = useState<'friend' | 'anonymous'>('friend')
   const [openLetterId, setOpenLetterId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -60,6 +65,17 @@ export function MailboxPopover({
   const [sending, setSending] = useState(false)
 
   const openLetter = letters.find((l) => l.id === openLetterId) ?? null
+  const activeLetters = letters.filter((l) => !l.archived)
+  const archivedLetters = letters.filter((l) => Boolean(l.archived))
+  const unreadActiveLetters = activeLetters.filter((l) => !l.readAt)
+  const clearableReadCount = activeLetters.filter((l) => Boolean(l.readAt)).length
+
+  const visibleLetters =
+    inboxFilter === 'unread'
+      ? unreadActiveLetters
+      : inboxFilter === 'archived'
+        ? archivedLetters
+        : activeLetters
 
   const handleCopyCode = (): void => {
     void navigator.clipboard?.writeText(profile.myCode)
@@ -121,14 +137,6 @@ export function MailboxPopover({
         <div className="popover-header-actions">
           <button
             type="button"
-            className="mini-btn accent"
-            onClick={onSimulateIncoming}
-            title="새 편지 도착 알림 테스트"
-          >
-            ⚡편지 받기
-          </button>
-          <button
-            type="button"
             className="mini-btn"
             onClick={() => setShowSettings((prev) => !prev)}
             title="우체통 설정"
@@ -173,7 +181,7 @@ export function MailboxPopover({
             setOpenLetterId(null)
           }}
         >
-          📥 받은 편지 {unreadCount > 0 ? `(${unreadCount})` : `(${letters.length})`}
+          📥 받은 편지 {unreadCount > 0 ? `(${unreadCount})` : `(${activeLetters.length})`}
         </button>
         <button
           type="button"
@@ -210,13 +218,21 @@ export function MailboxPopover({
               ← 목록
             </button>
             <div className="popover-header-actions">
+              <button
+                type="button"
+                className={`mini-btn ${openLetter.archived ? 'star-active' : ''}`}
+                onClick={() => onToggleArchive(openLetter.id)}
+                title={openLetter.archived ? '보관함에서 꺼내기' : '보관함에 저장'}
+              >
+                {openLetter.archived ? '⭐ 보관중' : '☆ 보관'}
+              </button>
               {!openLetter.isAnonymous && (
                 <button
                   type="button"
                   className="mini-btn primary"
                   onClick={() => handleReply(openLetter)}
                 >
-                  ↩ 답장하기
+                  ↩ 답장
                 </button>
               )}
               <button
@@ -233,33 +249,89 @@ export function MailboxPopover({
           </div>
         </article>
       ) : tab === 'inbox' ? (
-        <ul className="schedule-list">
-          {letters.length === 0 ? (
-            <li className="schedule-empty">
-              아직 도착한 편지가 없어요. 내 코드({profile.myCode})를 친구에게 공유하거나 ⚡편지 받기로 체험해 보세요!
-            </li>
-          ) : (
-            letters.map((letter) => {
-              const isUnread = !letter.readAt
-              return (
-                <li
-                  key={letter.id}
-                  className={`schedule-item letter-row ${isUnread ? 'unread' : ''}`}
-                  onClick={() => handleOpenLetter(letter)}
-                >
-                  <div className="schedule-info">
-                    <span className="letter-row-stamp">{STAMP_EMOJI[letter.stamp]}</span>
-                    <span className="schedule-name">{letter.fromNickname}</span>
-                    <span className="letter-preview">{letter.body}</span>
-                  </div>
-                  <span className="schedule-meta">
-                    {isUnread ? '🆕' : formatClock(new Date(letter.sentAt))}
-                  </span>
-                </li>
-              )
-            })
-          )}
-        </ul>
+        <>
+          <div className="mailbox-filter-bar">
+            <div className="mailbox-filter-pills" role="tablist" aria-label="편지함 필터">
+              <button
+                type="button"
+                className={`filter-chip ${inboxFilter === 'all' ? 'active' : ''}`}
+                onClick={() => setInboxFilter('all')}
+              >
+                전체 {activeLetters.length}
+              </button>
+              <button
+                type="button"
+                className={`filter-chip ${inboxFilter === 'unread' ? 'active' : ''}`}
+                onClick={() => setInboxFilter('unread')}
+              >
+                안읽음 {unreadActiveLetters.length}
+              </button>
+              <button
+                type="button"
+                className={`filter-chip ${inboxFilter === 'archived' ? 'active' : ''}`}
+                onClick={() => setInboxFilter('archived')}
+              >
+                ⭐ 보관함 {archivedLetters.length}
+              </button>
+            </div>
+            {inboxFilter !== 'archived' && clearableReadCount > 0 && (
+              <button
+                type="button"
+                className="clear-read-btn"
+                onClick={onClearRead}
+                title={`보관하지 않은 읽은 편지 ${clearableReadCount}통 정리`}
+              >
+                읽은 편지 비우기
+              </button>
+            )}
+          </div>
+
+          <ul className="schedule-list mailbox-list">
+            {visibleLetters.length === 0 ? (
+              <li className="schedule-empty">
+                {inboxFilter === 'archived'
+                  ? '보관한 편지가 없어요. 오래 간직하고 싶은 편지의 ☆ 버튼을 눌러 보관해 보세요!'
+                  : inboxFilter === 'unread'
+                    ? '안 읽은 편지가 없어요 ✨'
+                    : `아직 도착한 편지가 없어요. 내 코드(${profile.myCode})를 친구에게 공유하거나 익명 응원을 보내 보세요!`}
+              </li>
+            ) : (
+              visibleLetters.map((letter) => {
+                const isUnread = !letter.readAt
+                return (
+                  <li
+                    key={letter.id}
+                    className={`schedule-item letter-row ${isUnread ? 'unread' : ''}`}
+                    onClick={() => handleOpenLetter(letter)}
+                  >
+                    <div className="schedule-info">
+                      <span className="letter-row-stamp">{STAMP_EMOJI[letter.stamp]}</span>
+                      <span className="schedule-name">{letter.fromNickname}</span>
+                      <span className="letter-preview">{letter.body}</span>
+                    </div>
+                    <div className="letter-row-right">
+                      <button
+                        type="button"
+                        className={`star-btn ${letter.archived ? 'active' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onToggleArchive(letter.id)
+                        }}
+                        title={letter.archived ? '보관 해제' : '보관함에 저장'}
+                        aria-label={letter.archived ? '보관 해제' : '보관함에 저장'}
+                      >
+                        {letter.archived ? '⭐' : '☆'}
+                      </button>
+                      <span className="schedule-meta">
+                        {isUnread ? '🆕' : formatClock(new Date(letter.sentAt))}
+                      </span>
+                    </div>
+                  </li>
+                )
+              })
+            )}
+          </ul>
+        </>
       ) : (
         <form className="schedule-form" onSubmit={handleSend}>
           <div className="compose-mode-row">
