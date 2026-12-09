@@ -1,7 +1,7 @@
 export interface ScheduleItem {
   id: string
   title: string
-  /** ISO-8601 timestamp or YYYY-MM-DDTHH:mm local time string */
+  /** ISO-8601 timestamp */
   dueAt: string
   /** Minutes before dueAt when tree lights enter urgent blinking mode */
   alertMinutesBefore: number
@@ -27,6 +27,8 @@ export interface TinyTreeConfig {
 export interface SceneSnapshot {
   /** Current time evaluated */
   nowIso: string
+  /** Formatted HH:MM clock string */
+  clockLabel: string
   phase: TimeOfDayPhase
   /** 0..1 progress of elves decorating the tree from 09:00 to 18:00 */
   decorationProgress: number
@@ -34,10 +36,14 @@ export interface SceneSnapshot {
   elvesWorking: boolean
   /** True during Santa's rare scheduled visits (11:00 and 17:00) */
   santaPresent: boolean
+  /** 0..1 progress within Santa's active visit window (0 when not present) */
+  santaVisitProgress: number
   /** Ambient snow intensity 0..1 based on time of day */
   snowIntensity: number
   /** Ambient candle glow intensity 0..1 based on time of day */
   candleGlow: number
+  /** Ambient light brightness 0..1 based on time of day */
+  ambientLightBrightness: number
   /** Tree light animation mode */
   lightMode: LightMode
   /** Schedules currently triggering the imminent alert */
@@ -46,6 +52,9 @@ export interface SceneSnapshot {
 
 export interface TinyTreeBridge {
   setIgnoreMouseEvents: (ignore: boolean) => void
+  moveOverlayBy: (dx: number, dy: number) => void
+  resetOverlayPosition: () => void
+  onToggleSchedules: (callback: () => void) => () => void
   getSchedules: () => Promise<ScheduleItem[]>
   saveSchedules: (items: ScheduleItem[]) => Promise<ScheduleItem[]>
   getPlatform: () => string

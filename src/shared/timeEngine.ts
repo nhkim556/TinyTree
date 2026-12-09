@@ -19,6 +19,12 @@ export function getMinutesSinceMidnight(date: Date): number {
   return date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60
 }
 
+export function formatClock(date: Date): string {
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  return `${hh}:${mm}`
+}
+
 export function getTimeOfDayPhase(date: Date): TimeOfDayPhase {
   const hour = date.getHours()
   if (hour >= 5 && hour < 8) return 'dawn'
@@ -48,6 +54,21 @@ export function areElvesWorking(
   return mins >= config.elfWorkStartHour * 60 && mins < config.elfWorkEndHour * 60
 }
 
+export function getSantaVisitProgress(
+  date: Date,
+  config: TinyTreeConfig = DEFAULT_CONFIG
+): number {
+  const mins = getMinutesSinceMidnight(date)
+  for (const win of config.santaWindows) {
+    const start = win.hour * 60 + win.minute
+    const end = start + win.durationMinutes
+    if (mins >= start && mins < end) {
+      return (mins - start) / win.durationMinutes
+    }
+  }
+  return 0
+}
+
 export function isSantaPresent(
   date: Date,
   config: TinyTreeConfig = DEFAULT_CONFIG
@@ -65,15 +86,25 @@ export function getImminentSchedules(
   schedules: ScheduleItem[]
 ): ScheduleItem[] {
   const nowMs = now.getTime()
-  return schedules.filter((item) => {
-    if (item.acknowledged) return false
-    const dueMs = new Date(item.dueAt).getTime()
-    if (Number.isNaN(dueMs)) return false
-    const windowMs = Math.max(1, item.alertMinutesBefore) * 60_000
-    const diffMs = dueMs - nowMs
-    // Trigger from alertMinutesBefore before dueAt up until 5 minutes past dueAt
-    return diffMs <= windowMs && diffMs >= -5 * 60_000
-  })
+  return schedules
+    .filter((item) => {
+      if (item.acknowledged) return false
+      const dueMs = new Date(item.dueAt).getTime()
+      if (Number.isNaN(dueMs)) return false
+      const windowMs = Math.max(1, item.alertMinutesBefore) * 60_000
+      const diffMs = dueMs - nowMs
+      return diffMs <= windowMs && diffMs >= -5 * 60_000
+    })
+    .sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime())
+}
+
+export function formatScheduleCountdown(now: Date, dueAtIso: string): string {
+  const diffMin = Math.ceil((new Date(dueAtIso).getTime() - now.getTime()) / 60_000)
+  if (diffMin <= 0) return '지금 시작!'
+  if (diffMin < 60) return `${diffMin}분 전`
+  const h = Math.floor(diffMin / 60)
+  const m = diffMin % 60
+  return m > 0 ? `${h}시간 ${m}분 전` : `${h}시간 전`
 }
 
 export function computeSnowIntensity(phase: TimeOfDayPhase): number {
@@ -83,11 +114,11 @@ export function computeSnowIntensity(phase: TimeOfDayPhase): number {
     case 'morning':
       return 0.25
     case 'afternoon':
-      return 0.35
+      return 0.4
     case 'evening':
-      return 0.75
+      return 0.78
     case 'night':
-      return 0.95
+      return 1.0
   }
 }
 
@@ -98,9 +129,24 @@ export function computeCandleGlow(phase: TimeOfDayPhase): number {
     case 'morning':
       return 0.35
     case 'afternoon':
-      return 0.4
+      return 0.45
     case 'evening':
       return 0.9
+    case 'night':
+      return 1.0
+  }
+}
+
+export function computeAmbientLightBrightness(phase: TimeOfDayPhase): number {
+  switch (phase) {
+    case 'dawn':
+      return 0.7
+    case 'morning':
+      return 0.45
+    case 'afternoon':
+      return 0.55
+    case 'evening':
+      return 0.92
     case 'night':
       return 1.0
   }
@@ -115,23 +161,27 @@ export function evaluateScene(
   const decorationProgress = computeDecorationProgress(now, config)
   const elvesWorking = areElvesWorking(now, config)
   const santaPresent = isSantaPresent(now, config)
+  const santaVisitProgress = santaPresent ? getSantaVisitProgress(now, config) : 0
   const imminentSchedules = getImminentSchedules(now, schedules)
 
   let lightMode: LightMode = 'ambient-twinkle'
   if (imminentSchedules.length > 0) {
     lightMode = 'urgent-blink'
-  } else if (decorationProgress < 0.05 && phase === 'morning') {
+  } else if (decorationProgress === 0 && phase === 'morning' && now.getHours() < 9) {
     lightMode = 'off'
   }
 
   return {
     nowIso: now.toISOString(),
+    clockLabel: formatClock(now),
     phase,
     decorationProgress,
     elvesWorking,
     santaPresent,
+    santaVisitProgress,
     snowIntensity: computeSnowIntensity(phase),
     candleGlow: computeCandleGlow(phase),
+    ambientLightBrightness: computeAmbientLightBrightness(phase),
     lightMode,
     imminentSchedules
   }

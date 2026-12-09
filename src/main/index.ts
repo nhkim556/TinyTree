@@ -7,13 +7,19 @@ let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let scheduleStore: ScheduleStore | null = null
 
-const OVERLAY_WIDTH = 360
-const OVERLAY_HEIGHT = 340
+const OVERLAY_WIDTH = 380
+const OVERLAY_HEIGHT = 440
+
+function getDefaultPosition(): { x: number; y: number } {
+  const { workArea } = screen.getPrimaryDisplay()
+  return {
+    x: Math.round(workArea.x + workArea.width - OVERLAY_WIDTH - 16),
+    y: Math.round(workArea.y + workArea.height - OVERLAY_HEIGHT - 12)
+  }
+}
 
 function createOverlayWindow(): BrowserWindow {
-  const { workArea } = screen.getPrimaryDisplay()
-  const x = Math.round(workArea.x + workArea.width - OVERLAY_WIDTH - 16)
-  const y = Math.round(workArea.y + workArea.height - OVERLAY_HEIGHT - 16)
+  const { x, y } = getDefaultPosition()
 
   const win = new BrowserWindow({
     width: OVERLAY_WIDTH,
@@ -57,14 +63,30 @@ function createTray(): void {
 
   const menu = Menu.buildFromTemplate([
     {
+      label: '일정 관리 열기/닫기',
+      click: () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return
+        if (!mainWindow.isVisible()) mainWindow.show()
+        mainWindow.webContents.send('overlay:toggle-schedules')
+      }
+    },
+    {
       label: 'TinyTree 보이기/숨기기',
       click: () => {
-        if (!mainWindow) return
+        if (!mainWindow || mainWindow.isDestroyed()) return
         if (mainWindow.isVisible()) {
           mainWindow.hide()
         } else {
           mainWindow.show()
         }
+      }
+    },
+    {
+      label: '위치 초기화 (우하단)',
+      click: () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return
+        const { x, y } = getDefaultPosition()
+        mainWindow.setPosition(x, y)
       }
     },
     { type: 'separator' },
@@ -83,6 +105,18 @@ function registerIpc(): void {
   ipcMain.on('overlay:set-ignore-mouse-events', (_event, ignore: boolean) => {
     if (!mainWindow || mainWindow.isDestroyed()) return
     mainWindow.setIgnoreMouseEvents(ignore, { forward: true })
+  })
+
+  ipcMain.on('overlay:move-by', (_event, dx: number, dy: number) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    const [x, y] = mainWindow.getPosition()
+    mainWindow.setPosition(Math.round(x + dx), Math.round(y + dy))
+  })
+
+  ipcMain.on('overlay:reset-position', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    const { x, y } = getDefaultPosition()
+    mainWindow.setPosition(x, y)
   })
 
   ipcMain.handle('schedules:get', () => {

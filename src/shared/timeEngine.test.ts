@@ -3,6 +3,8 @@ import {
   areElvesWorking,
   computeDecorationProgress,
   evaluateScene,
+  formatScheduleCountdown,
+  getSantaVisitProgress,
   isSantaPresent
 } from './timeEngine'
 import type { ScheduleItem } from './types'
@@ -26,25 +28,32 @@ describe('TinyTree timeEngine', () => {
     expect(areElvesWorking(localDate(18, 0))).toBe(false)
   })
 
-  it('shows Santa only around 11:00 and 17:00', () => {
+  it('shows Santa only around 11:00 and 17:00 with visit progress', () => {
     expect(isSantaPresent(localDate(10, 59))).toBe(false)
     expect(isSantaPresent(localDate(11, 0))).toBe(true)
-    expect(isSantaPresent(localDate(11, 14))).toBe(true)
+    expect(getSantaVisitProgress(localDate(11, 7))).toBeCloseTo(7 / 15, 3)
     expect(isSantaPresent(localDate(11, 15))).toBe(false)
 
     expect(isSantaPresent(localDate(16, 59))).toBe(false)
     expect(isSantaPresent(localDate(17, 0))).toBe(true)
-    expect(isSantaPresent(localDate(17, 10))).toBe(true)
+    expect(getSantaVisitProgress(localDate(17, 10))).toBeCloseTo(10 / 15, 3)
     expect(isSantaPresent(localDate(17, 15))).toBe(false)
   })
 
-  it('switches lights to urgent-blink when a schedule is imminent', () => {
-    const due = localDate(15, 0)
+  it('switches lights to urgent-blink when a schedule is imminent and sorts by soonest', () => {
+    const soon = localDate(15, 0)
+    const later = localDate(15, 4)
     const schedules: ScheduleItem[] = [
       {
-        id: 'standup',
+        id: 'later',
+        title: '팀 미팅',
+        dueAt: later.toISOString(),
+        alertMinutesBefore: 15
+      },
+      {
+        id: 'soon',
         title: '디자인 리뷰',
-        dueAt: due.toISOString(),
+        dueAt: soon.toISOString(),
         alertMinutesBefore: 10
       }
     ]
@@ -55,11 +64,20 @@ describe('TinyTree timeEngine', () => {
 
     const imminent = evaluateScene(localDate(14, 52), schedules)
     expect(imminent.lightMode).toBe('urgent-blink')
-    expect(imminent.imminentSchedules).toHaveLength(1)
+    expect(imminent.imminentSchedules.map((s) => s.id)).toEqual(['soon', 'later'])
+    expect(formatScheduleCountdown(localDate(14, 52), soon.toISOString())).toBe('8분 전')
 
-    const acknowledged = evaluateScene(localDate(14, 52), [
-      { ...schedules[0], acknowledged: true }
-    ])
+    const acknowledged = evaluateScene(
+      localDate(14, 52),
+      schedules.map((s) => ({ ...s, acknowledged: true }))
+    )
     expect(acknowledged.lightMode).toBe('ambient-twinkle')
+  })
+
+  it('increases snow and candle glow during evening and night', () => {
+    const morning = evaluateScene(localDate(10, 0), [])
+    const night = evaluateScene(localDate(22, 0), [])
+    expect(night.snowIntensity).toBeGreaterThan(morning.snowIntensity)
+    expect(night.candleGlow).toBeGreaterThan(morning.candleGlow)
   })
 })

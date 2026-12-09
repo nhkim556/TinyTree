@@ -1,3 +1,7 @@
+* {
+  box-sizing: border-box;
+}
+
 html,
 body,
 #root {
@@ -8,7 +12,7 @@ body,
   background: transparent;
   overflow: hidden;
   user-select: none;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: -apple-system, BlinkMacSystemFont, 'Pretendard', 'Segoe UI', sans-serif;
 }
 
 .overlay-root {
@@ -17,19 +21,325 @@ body,
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
-  padding: 12px;
-  box-sizing: border-box;
+  padding: 8px 10px 6px;
 }
 
-.placeholder-badge {
+.overlay-root.web-preview-mode {
+  background: radial-gradient(circle at 50% 80%, #1e293b 0%, #0f172a 70%);
+  align-items: center;
+  justify-content: center;
+}
+
+.overlay-stack {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.85);
-  color: #f8fafc;
-  font-size: 12px;
-  border: 2px solid #22c55e;
+  align-items: flex-end;
+  gap: 6px;
+  width: 340px;
+}
+
+.scene-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 320px;
+}
+
+.pixel-canvas {
+  display: block;
   image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.pixel-canvas.clickable {
+  cursor: pointer;
+}
+
+.speech-bubble {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 300px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: rgba(15, 23, 42, 0.92);
+  color: #f8fafc;
+  border: 2px solid #334155;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.speech-bubble.urgent {
+  cursor: pointer;
+  background: rgba(127, 29, 29, 0.96);
+  border-color: #fde047;
+  color: #fef9c3;
+  animation: urgentPulse 0.7s infinite alternate;
+}
+
+.speech-bubble.santa {
+  background: rgba(153, 27, 27, 0.94);
+  border-color: #f8fafc;
+  color: #fef2f2;
+}
+
+.ack-pill {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #fde047;
+  color: #1e293b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+@keyframes urgentPulse {
+  from {
+    transform: translateX(-50%) scale(1);
+    box-shadow: 0 0 8px rgba(253, 224, 71, 0.45);
+  }
+  to {
+    transform: translateX(-50%) scale(1.04);
+    box-shadow: 0 0 16px rgba(253, 224, 71, 0.9);
+  }
+}
+
+.floating-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: -8px;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.scene-stage.controls-visible .floating-controls,
+.web-preview-mode .floating-controls {
+  opacity: 1;
+}
+
+.ctrl-pill {
+  border: 1.5px solid rgba(148, 163, 184, 0.45);
+  background: rgba(15, 23, 42, 0.86);
+  color: #e2e8f0;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ctrl-pill:hover,
+.ctrl-pill.active {
+  border-color: #4ade80;
+  color: #ffffff;
+}
+
+.ctrl-pill.alerting {
+  border-color: #fde047;
+  background: rgba(185, 28, 28, 0.92);
+  color: #fef9c3;
+}
+
+.drag-handle {
+  cursor: grab;
+  letter-spacing: -1px;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.popover-panel,
+.time-sim-panel {
+  width: 100%;
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  border: 2px solid #334155;
+  border-radius: 10px;
+  padding: 10px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+
+.popover-header,
+.time-sim-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.popover-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.schedule-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.form-row {
+  display: flex;
+  gap: 5px;
+}
+
+.pixel-input {
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1.5px solid #475569;
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 12px;
+  outline: none;
+}
+
+.pixel-input:focus {
+  border-color: #4ade80;
+}
+
+.title-input {
+  width: 100%;
+}
+
+.time-input {
+  width: 96px;
+}
+
+.select-input {
+  flex: 1;
+}
+
+.mini-btn {
+  border: 1.5px solid #475569;
+  background: #1e293b;
+  color: #e2e8f0;
+  border-radius: 6px;
+  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mini-btn:hover {
+  border-color: #94a3b8;
+  color: #ffffff;
+}
+
+.mini-btn.primary {
+  background: #15803d;
+  border-color: #4ade80;
+  color: #f0fdf4;
+}
+
+.mini-btn.accent {
+  background: #7c2d12;
+  border-color: #fb923c;
+  color: #ffedd5;
+}
+
+.mini-btn.danger {
+  border-color: #7f1d1d;
+  color: #fca5a5;
+}
+
+.schedule-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.schedule-empty {
+  color: #94a3b8;
+  font-size: 11px;
+  line-height: 1.4;
+  padding: 4px 2px;
+}
+
+.schedule-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid #334155;
+}
+
+.schedule-item.imminent {
+  border-color: #fde047;
+  background: rgba(127, 29, 29, 0.55);
+}
+
+.schedule-item.done {
+  opacity: 0.55;
+}
+
+.schedule-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.schedule-time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #93c5fd;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.schedule-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.schedule-meta {
+  font-size: 10px;
+  color: #cbd5e1;
+  flex-shrink: 0;
+}
+
+.schedule-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.time-slider {
+  width: 100%;
+  accent-color: #22c55e;
+  margin-bottom: 6px;
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
