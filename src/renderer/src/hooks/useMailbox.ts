@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   createDefaultProfile,
+  DEFAULT_POST_SERVER_URL,
   isValidMailboxCode,
   normalizeMailboxCode
 } from '@shared/mailboxCode'
@@ -41,10 +42,16 @@ function loadLocalMailbox(): MailboxState {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<MailboxState>
       if (parsed.profile?.myCode) {
+        const storedUrl = parsed.profile.serverUrl
+        const serverUrl =
+          !storedUrl || storedUrl === 'http://localhost:4310'
+            ? DEFAULT_POST_SERVER_URL
+            : storedUrl
         return {
           profile: {
             ...createDefaultProfile(),
             ...parsed.profile,
+            serverUrl,
             friends: Array.isArray(parsed.profile.friends) ? parsed.profile.friends : []
           },
           letters: Array.isArray(parsed.letters) ? parsed.letters : []

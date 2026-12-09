@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
-import { createDefaultProfile } from '@shared/mailboxCode'
+import { createDefaultProfile, DEFAULT_POST_SERVER_URL } from '@shared/mailboxCode'
 import type { Letter, MailboxProfile, MailboxState } from '@shared/types'
 
 export class MailboxStore {
@@ -16,10 +16,16 @@ export class MailboxStore {
         const raw = readFileSync(this.filePath, 'utf-8')
         const parsed = JSON.parse(raw) as Partial<MailboxState>
         if (parsed.profile?.myCode) {
+          const storedUrl = parsed.profile.serverUrl
+          const serverUrl =
+            !storedUrl || storedUrl === 'http://localhost:4310'
+              ? DEFAULT_POST_SERVER_URL
+              : storedUrl
           return {
             profile: {
               ...createDefaultProfile(),
               ...parsed.profile,
+              serverUrl,
               friends: Array.isArray(parsed.profile.friends) ? parsed.profile.friends : []
             },
             letters: Array.isArray(parsed.letters) ? parsed.letters : []

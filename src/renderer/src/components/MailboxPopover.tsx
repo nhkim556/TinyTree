@@ -149,7 +149,7 @@ export function MailboxPopover({
               className="pixel-input"
               value={profile.serverUrl}
               onChange={(e) => onUpdateProfile({ serverUrl: e.target.value.trim() })}
-              placeholder="http://localhost:4310"
+              placeholder="https://tinytree-postoffice-200807753461.asia-northeast3.run.app"
             />
           </label>
         </div>

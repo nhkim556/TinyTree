@@ -2,7 +2,8 @@ import type { LetterStamp, MailboxProfile } from './types'
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 
-export const DEFAULT_POST_SERVER_URL = 'http://localhost:4310'
+export const DEFAULT_POST_SERVER_URL =
+  'https://tinytree-postoffice-200807753461.asia-northeast3.run.app'
 
 export const STAMP_EMOJI: Record<LetterStamp, string> = {
   tree: '🎄',
