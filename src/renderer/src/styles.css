@@ -33,9 +33,9 @@ body,
 .overlay-stack {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   gap: 6px;
-  width: 340px;
+  width: 364px;
 }
 
 .scene-stage {
@@ -236,6 +236,8 @@ body,
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .mini-btn:hover {

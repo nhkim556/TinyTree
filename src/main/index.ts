@@ -13,8 +13,8 @@ let mailboxStore: MailboxStore | null = null
 let alwaysOnTopEnabled = true
 let keepOnTopTimer: NodeJS.Timeout | null = null
 
-const OVERLAY_WIDTH = 380
-const OVERLAY_HEIGHT = 480
+const OVERLAY_WIDTH = 400
+const OVERLAY_HEIGHT = 620
 
 function getPosFilePath(): string {
   return join(app.getPath('userData'), 'window-pos.json')
