@@ -11,6 +11,17 @@
 - **일정 등록 & 임박 알림**: 등록한 일정이 임박하면 트리 전구/초롱불이 빠르게 반짝임
 - **우체통 (실시간 편지 송수신)**: 로그인 없이 짧은 친구 코드(`TREE-XXXX`)로 편지를 주고받고, 새 편지 도착 시 우체통 깃발과 하늘색 테두리 편지가 깜빡임
 
+## 다운로드 및 설치
+[GitHub Releases](https://github.com/nhkim556/TinyTree/releases/latest)에서 OS에 맞는 설치 파일을 받아 실행하세요.
+- **Windows**: `TinyTree Setup *.exe` (코드 서명 전이라 SmartScreen 경고 시 **추가 정보 → 실행** 클릭)
+  - Windows 11 **스마트 앱 컨트롤**에서 차단되는 PC에서는 아래 PowerShell 직접 실행(공식 서명된 `electron.exe` 사용)을 이용해 주세요:
+  ```powershell
+  git clone https://github.com/nhkim556/TinyTree.git && cd TinyTree
+  corepack enable && pnpm install && node node_modules/electron/install.js && pnpm build
+  Start-Process -FilePath ".\node_modules\electron\dist\electron.exe" -ArgumentList "."
+  ```
+- **macOS**: `TinyTree-*.dmg` (처음 실행 시 `시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기`)
+
 ## 개발 명령어
 ```bash
 pnpm install        # 의존성 설치
