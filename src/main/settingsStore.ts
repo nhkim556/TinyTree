@@ -31,7 +31,13 @@ export function createDefaultSettings(): AppSettings {
     wellness: {
       enabled: true,
       intervalMinutes: 60
-    }
+    },
+    display: {
+      opacity: 1,
+      scale: 1,
+      dndEnabled: false
+    },
+    hasSeenOnboarding: false
   }
 }
 
@@ -112,6 +118,20 @@ function sanitizeSettings(raw: Partial<AppSettings>): AppSettings {
       ? { enabled: wl.enabled, intervalMinutes: wl.intervalMinutes }
       : defaults.wellness
 
+  const dp = raw.display
+  const display = {
+    opacity:
+      dp && (dp.opacity === 0.6 || dp.opacity === 0.8 || dp.opacity === 1)
+        ? dp.opacity
+        : defaults.display.opacity,
+    scale:
+      dp && (dp.scale === 0.85 || dp.scale === 1 || dp.scale === 1.15)
+        ? dp.scale
+        : defaults.display.scale,
+    dndEnabled:
+      dp && typeof dp.dndEnabled === 'boolean' ? dp.dndEnabled : defaults.display.dndEnabled
+  }
+
   return {
     themePref,
     decorSchedule: decorValid ? ds : defaults.decorSchedule,
@@ -122,7 +142,12 @@ function sanitizeSettings(raw: Partial<AppSettings>): AppSettings {
     dismissedLetterIds: dismissed,
     todos,
     dday,
-    wellness
+    wellness,
+    display,
+    hasSeenOnboarding:
+      typeof raw.hasSeenOnboarding === 'boolean'
+        ? raw.hasSeenOnboarding
+        : defaults.hasSeenOnboarding
   }
 }
 

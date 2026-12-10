@@ -44,6 +44,18 @@ export interface WellnessConfig {
   intervalMinutes: 30 | 60 | 120
 }
 
+export type OverlayOpacity = 0.6 | 0.8 | 1
+export type OverlayScale = 0.85 | 1 | 1.15
+
+export interface DisplaySettings {
+  /** Scene opacity (0.6 | 0.8 | 1) */
+  opacity: OverlayOpacity
+  /** Visual tree scale (0.85 | 1 | 1.15) */
+  scale: OverlayScale
+  /** Do-Not-Disturb / meeting mode: suppresses alerts, fireworks, and nudges */
+  dndEnabled: boolean
+}
+
 export type TimeOfDayPhase = 'dawn' | 'morning' | 'afternoon' | 'evening' | 'night'
 
 export type LightMode = 'off' | 'ambient-twinkle' | 'urgent-blink'
@@ -168,6 +180,8 @@ export interface AppSettings {
   todos: TodoItem[]
   dday: DdayConfig
   wellness: WellnessConfig
+  display: DisplaySettings
+  hasSeenOnboarding: boolean
 }
 
 export interface TinyTreeBackupBundle {
@@ -193,6 +207,8 @@ export interface TinyTreeBridge {
   moveToNextDisplay: () => void
   onToggleSchedules: (callback: () => void) => () => void
   onToggleMailbox: (callback: () => void) => () => void
+  onToggleDnd: (callback: () => void) => () => void
+  onShowOnboarding: (callback: () => void) => () => void
   onExpandOverlay: (callback: () => void) => () => void
   onDataRestored: (callback: () => void) => () => void
   getSchedules: () => Promise<ScheduleItem[]>

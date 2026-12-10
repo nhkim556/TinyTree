@@ -17,6 +17,7 @@
     "test:watch": "vitest",
     "server:build": "tsc -p tsconfig.server.json",
     "server:start": "pnpm server:build && node out/server/server/index.js",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm server:build && pnpm build && node scripts/build-preview-html.mjs",
     "dist:mac": "pnpm build && electron-builder --mac --publish never",
     "dist:win": "pnpm build && electron-builder --win --publish never"
   },

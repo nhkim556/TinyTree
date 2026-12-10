@@ -1,5 +1,12 @@
 import { computeDdayLabel } from '@shared/timeEngine'
-import type { DdayConfig, DecorSchedule, WellnessConfig } from '@shared/types'
+import type {
+  DdayConfig,
+  DecorSchedule,
+  DisplaySettings,
+  OverlayOpacity,
+  OverlayScale,
+  WellnessConfig
+} from '@shared/types'
 
 interface DecorSchedulePopoverProps {
   now: Date
@@ -9,9 +16,16 @@ interface DecorSchedulePopoverProps {
   themeIcon: string
   dday: DdayConfig
   wellness: WellnessConfig
+  display: DisplaySettings
+  dailySummary: {
+    completedFocusCount: number
+    todosDone: number
+    todosTotal: number
+  }
   onUpdateDecorSchedule: (next: DecorSchedule) => void
   onUpdateDday: (next: DdayConfig) => void
   onUpdateWellness: (next: WellnessConfig) => void
+  onUpdateDisplay: (next: DisplaySettings) => void
   onClose: () => void
 }
 
@@ -19,6 +33,18 @@ const WELLNESS_INTERVALS: ReadonlyArray<{ minutes: 30 | 60 | 120; label: string 
   { minutes: 30, label: '30분' },
   { minutes: 60, label: '1시간' },
   { minutes: 120, label: '2시간' }
+]
+
+const OPACITY_OPTIONS: ReadonlyArray<{ value: OverlayOpacity; label: string }> = [
+  { value: 1, label: '100%' },
+  { value: 0.8, label: '80%' },
+  { value: 0.6, label: '60%' }
+]
+
+const SCALE_OPTIONS: ReadonlyArray<{ value: OverlayScale; label: string }> = [
+  { value: 0.85, label: '작게' },
+  { value: 1, label: '보통' },
+  { value: 1.15, label: '크게' }
 ]
 
 const DECOR_PRESETS: ReadonlyArray<{ label: string; schedule: DecorSchedule }> = [
@@ -45,9 +71,12 @@ export function DecorSchedulePopover({
   themeIcon,
   dday,
   wellness,
+  display,
+  dailySummary,
   onUpdateDecorSchedule,
   onUpdateDday,
   onUpdateWellness,
+  onUpdateDisplay,
   onClose
 }: DecorSchedulePopoverProps) {
   const startTotalMin = decorSchedule.startHour * 60 + decorSchedule.startMinute
@@ -253,6 +282,60 @@ export function DecorSchedulePopover({
               설정한 간격마다 조용히 물 마시기·기지개 알림이 30초간 떴다 사라져요.
             </p>
           )}
+        </section>
+
+        <section className="dday-settings" aria-label="화면 투명도 및 방해금지 설정">
+          <div className="decor-settings-head">
+            <span className="display-section-title">🕶️ 투명도</span>
+            <div className="repeat-chip-row">
+              {OPACITY_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`filter-chip ${display.opacity === opt.value ? 'active' : ''}`}
+                  onClick={() => onUpdateDisplay({ ...display, opacity: opt.value })}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="decor-settings-head">
+            <span className="display-section-title">📐 크기</span>
+            <div className="repeat-chip-row">
+              {SCALE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`filter-chip ${display.scale === opt.value ? 'active' : ''}`}
+                  onClick={() => onUpdateDisplay({ ...display, scale: opt.value })}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="setting-toggle-row">
+            <input
+              type="checkbox"
+              checked={display.dndEnabled}
+              onChange={(e) => onUpdateDisplay({ ...display, dndEnabled: e.target.checked })}
+            />
+            <span>🔕 방해금지(회의) 모드 — 알림·불꽃·건강알림 숨김</span>
+          </label>
+        </section>
+
+        <section className="daily-summary-bar" aria-label="오늘의 하루 요약">
+          <span className="daily-summary-title">🌙 오늘 요약</span>
+          <div className="daily-summary-stats">
+            <span>
+              {themeIcon} {pct}%
+            </span>
+            <span>🍅 {dailySummary.completedFocusCount}회</span>
+            <span>
+              ✅ {dailySummary.todosDone}/{dailySummary.todosTotal}
+            </span>
+          </div>
         </section>
       </div>
     </aside>

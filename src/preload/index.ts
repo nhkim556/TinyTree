@@ -39,6 +39,20 @@ const bridge: TinyTreeBridge = {
       ipcRenderer.removeListener('overlay:toggle-mailbox', listener)
     }
   },
+  onToggleDnd: (callback: () => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('overlay:toggle-dnd', listener)
+    return () => {
+      ipcRenderer.removeListener('overlay:toggle-dnd', listener)
+    }
+  },
+  onShowOnboarding: (callback: () => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('overlay:show-onboarding', listener)
+    return () => {
+      ipcRenderer.removeListener('overlay:show-onboarding', listener)
+    }
+  },
   onExpandOverlay: (callback: () => void) => {
     const listener = (): void => callback()
     ipcRenderer.on('overlay:expand', listener)

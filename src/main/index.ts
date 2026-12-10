@@ -42,6 +42,7 @@ let keepOnTopTimer: NodeJS.Timeout | null = null
 const OVERLAY_WIDTH = 400
 const OVERLAY_HEIGHT = 640
 const TOGGLE_SHORTCUT = 'CommandOrControl+Shift+T'
+const DND_SHORTCUT = 'CommandOrControl+Shift+D'
 
 function getPosFilePath(): string {
   return join(app.getPath('userData'), 'window-pos.json')
@@ -391,10 +392,18 @@ async function handleTrayUpdateCheck(): Promise<void> {
 function rebuildTrayMenu(): void {
   if (!tray) return
   const shortcutLabel = process.platform === 'darwin' ? '⌘⇧T' : 'Ctrl+Shift+T'
+  const dndShortcutLabel = process.platform === 'darwin' ? '⌘⇧D' : 'Ctrl+Shift+D'
   const menu = Menu.buildFromTemplate([
     {
       label: `트리 보이기/숨기기 (${shortcutLabel})`,
       click: () => toggleVisibility()
+    },
+    {
+      label: `방해금지(회의) 모드 토글 (${dndShortcutLabel})`,
+      click: () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return
+        mainWindow.webContents.send('overlay:toggle-dnd')
+      }
     },
     {
       label: '맨 앞으로 가져오기',
@@ -419,6 +428,14 @@ function rebuildTrayMenu(): void {
         if (!mainWindow || mainWindow.isDestroyed()) return
         bringToFront()
         mainWindow.webContents.send('overlay:toggle-schedules')
+      }
+    },
+    {
+      label: '사용 가이드 보기',
+      click: () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return
+        bringToFront()
+        mainWindow.webContents.send('overlay:show-onboarding')
       }
     },
     {
@@ -609,6 +626,10 @@ if (!gotLock) {
 
     try {
       globalShortcut.register(TOGGLE_SHORTCUT, () => toggleVisibility())
+      globalShortcut.register(DND_SHORTCUT, () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return
+        mainWindow.webContents.send('overlay:toggle-dnd')
+      })
     } catch {
       // Shortcut may already be claimed by another app
     }

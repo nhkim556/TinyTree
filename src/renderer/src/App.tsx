@@ -24,6 +24,7 @@ import { formatCountdownSeconds } from '@shared/pomodoro'
 import type {
   DdayConfig,
   DecorSchedule,
+  DisplaySettings,
   ScheduleItem,
   ThemePreference,
   TodoItem,
@@ -32,6 +33,7 @@ import type {
 } from '@shared/types'
 import { DecorSchedulePopover } from './components/DecorSchedulePopover'
 import { MailboxPopover } from './components/MailboxPopover'
+import { OnboardingCard } from './components/OnboardingCard'
 import {
   getScheduleLabelMeta,
   SchedulePopover,
@@ -58,6 +60,8 @@ const LOCAL_DECOR_SCHEDULE_KEY = 'tinytree:decor-schedule'
 const LOCAL_TODOS_KEY = 'tinytree:todos'
 const LOCAL_DDAY_KEY = 'tinytree:dday'
 const LOCAL_WELLNESS_KEY = 'tinytree:wellness'
+const LOCAL_DISPLAY_KEY = 'tinytree:display'
+const LOCAL_ONBOARDING_KEY = 'tinytree:onboarding-seen'
 
 const DEFAULT_DECOR_SCHEDULE: DecorSchedule = {
   startHour: DEFAULT_CONFIG.elfWorkStartHour,
@@ -75,6 +79,12 @@ const DEFAULT_DDAY: DdayConfig = {
 const DEFAULT_WELLNESS: WellnessConfig = {
   enabled: true,
   intervalMinutes: 60
+}
+
+const DEFAULT_DISPLAY: DisplaySettings = {
+  opacity: 1,
+  scale: 1,
+  dndEnabled: false
 }
 
 const WELLNESS_MESSAGES = [
@@ -152,6 +162,36 @@ function loadLocalWellness(): WellnessConfig {
   return DEFAULT_WELLNESS
 }
 
+function loadLocalDisplay(): DisplaySettings {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_DISPLAY_KEY)
+    if (!raw) return DEFAULT_DISPLAY
+    const parsed = JSON.parse(raw) as Partial<DisplaySettings>
+    return {
+      opacity:
+        parsed.opacity === 0.6 || parsed.opacity === 0.8 || parsed.opacity === 1
+          ? parsed.opacity
+          : DEFAULT_DISPLAY.opacity,
+      scale:
+        parsed.scale === 0.85 || parsed.scale === 1 || parsed.scale === 1.15
+          ? parsed.scale
+          : DEFAULT_DISPLAY.scale,
+      dndEnabled:
+        typeof parsed.dndEnabled === 'boolean' ? parsed.dndEnabled : DEFAULT_DISPLAY.dndEnabled
+    }
+  } catch {
+    return DEFAULT_DISPLAY
+  }
+}
+
+function loadHasSeenOnboarding(): boolean {
+  try {
+    return window.localStorage.getItem(LOCAL_ONBOARDING_KEY) === '1'
+  } catch {
+    return true
+  }
+}
+
 function loadThemePreference(): ThemePreference {
   try {
     const raw = window.localStorage.getItem(LOCAL_THEME_KEY)
@@ -208,6 +248,8 @@ export function App() {
   const [todos, setTodos] = useState<TodoItem[]>(() => loadLocalTodos())
   const [dday, setDday] = useState<DdayConfig>(() => loadLocalDday())
   const [wellness, setWellness] = useState<WellnessConfig>(() => loadLocalWellness())
+  const [display, setDisplay] = useState<DisplaySettings>(() => loadLocalDisplay())
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !loadHasSeenOnboarding())
   const [wellnessNudge, setWellnessNudge] = useState<string | null>(null)
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
   const [todoSparkleUntilMs, setTodoSparkleUntilMs] = useState<number>(0)
@@ -236,6 +278,7 @@ export function App() {
   const mailbox = useMailbox()
   const pomodoro = usePomodoro(now)
   const isElectron = Boolean(window.tinytree)
+  const isMac = window.tinytree?.getPlatform() === 'darwin'
 
   const togglePanel = useCallback((panel: Exclude<ActivePanel, 'none'>) => {
     setIsCollapsed(false)
@@ -296,6 +339,51 @@ export function App() {
     }
     if (window.tinytree) {
       void window.tinytree.saveSettings({ wellness: next })
+    }
+  }, [])
+
+  const updateDisplay = useCallback((next: DisplaySettings) => {
+    setDisplay(next)
+    if (next.dndEnabled) {
+      setWellnessNudge(null)
+    }
+    try {
+      window.localStorage.setItem(LOCAL_DISPLAY_KEY, JSON.stringify(next))
+    } catch {
+      // ignore
+    }
+    if (window.tinytree) {
+      void window.tinytree.saveSettings({ display: next })
+    }
+  }, [])
+
+  const toggleDnd = useCallback(() => {
+    setDisplay((prev) => {
+      const next: DisplaySettings = { ...prev, dndEnabled: !prev.dndEnabled }
+      if (next.dndEnabled) {
+        setWellnessNudge(null)
+      }
+      try {
+        window.localStorage.setItem(LOCAL_DISPLAY_KEY, JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+      if (window.tinytree) {
+        void window.tinytree.saveSettings({ display: next })
+      }
+      return next
+    })
+  }, [])
+
+  const dismissOnboarding = useCallback(() => {
+    setShowOnboarding(false)
+    try {
+      window.localStorage.setItem(LOCAL_ONBOARDING_KEY, '1')
+    } catch {
+      // ignore
+    }
+    if (window.tinytree) {
+      void window.tinytree.saveSettings({ hasSeenOnboarding: true })
     }
   }, [])
 
@@ -396,6 +484,10 @@ export function App() {
         if (Array.isArray(settings.todos)) setTodos(settings.todos)
         if (settings.dday) setDday(settings.dday)
         if (settings.wellness) setWellness(settings.wellness)
+        if (settings.display) setDisplay(settings.display)
+        if (typeof settings.hasSeenOnboarding === 'boolean') {
+          setShowOnboarding(!settings.hasSeenOnboarding)
+        }
       }
     } else {
       setSchedules(loadLocalSchedules())
@@ -408,7 +500,7 @@ export function App() {
 
   // Periodic silent water / stretch / eye-rest reminder (auto-dismisses after 30s)
   useEffect(() => {
-    if (!wellness.enabled) return
+    if (!wellness.enabled || display.dndEnabled) return
     let autoHideTimer: number | null = null
     const interval = window.setInterval(() => {
       const msg = WELLNESS_MESSAGES[wellnessIdxRef.current % WELLNESS_MESSAGES.length]
@@ -429,7 +521,7 @@ export function App() {
         window.clearTimeout(autoHideTimer)
       }
     }
-  }, [wellness.enabled, wellness.intervalMinutes])
+  }, [display.dndEnabled, wellness.enabled, wellness.intervalMinutes])
 
   // Check GitHub Releases once quietly after startup (Electron only)
   useEffect(() => {
@@ -505,6 +597,12 @@ export function App() {
     if (!window.tinytree) return
     const offSchedules = window.tinytree.onToggleSchedules(() => togglePanel('schedules'))
     const offMailbox = window.tinytree.onToggleMailbox(() => togglePanel('mailbox'))
+    const offDnd = window.tinytree.onToggleDnd(() => toggleDnd())
+    const offGuide = window.tinytree.onShowOnboarding(() => {
+      setIsCollapsed(false)
+      setActivePanel('none')
+      setShowOnboarding(true)
+    })
     const offExpand = window.tinytree.onExpandOverlay(() => setIsCollapsed(false))
     const offRestored = window.tinytree.onDataRestored(() => {
       window.location.reload()
@@ -512,10 +610,12 @@ export function App() {
     return () => {
       offSchedules()
       offMailbox()
+      offDnd()
+      offGuide()
       offExpand()
       offRestored()
     }
-  }, [togglePanel])
+  }, [toggleDnd, togglePanel])
 
   // Tick live clock once per second
   useEffect(() => {
@@ -556,13 +656,19 @@ export function App() {
     [allSchedules, dailyConfig, now]
   )
   const todoSparkleActive = now.getTime() < todoSparkleUntilMs
-  const renderSnapshot = useMemo(
-    () =>
-      pomodoro.fireworksActive || todoSparkleActive
-        ? { ...snapshot, lightMode: 'urgent-blink' as const }
-        : snapshot,
-    [pomodoro.fireworksActive, snapshot, todoSparkleActive]
-  )
+  const renderSnapshot = useMemo(() => {
+    if (display.dndEnabled) {
+      return {
+        ...snapshot,
+        lightMode:
+          snapshot.ambientLightBrightness > 0 ? ('ambient-twinkle' as const) : ('off' as const),
+        completionCelebration: false
+      }
+    }
+    return pomodoro.fireworksActive || todoSparkleActive
+      ? { ...snapshot, lightMode: 'urgent-blink' as const }
+      : snapshot
+  }, [display.dndEnabled, pomodoro.fireworksActive, snapshot, todoSparkleActive])
 
   const imminentIds = useMemo(
     () => new Set(snapshot.imminentSchedules.map((s) => s.id)),
@@ -667,10 +773,10 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    if (activePanel !== 'none') {
+    if (activePanel !== 'none' || showOnboarding) {
       setClickThrough(false)
     }
-  }, [activePanel, setClickThrough])
+  }, [activePanel, setClickThrough, showOnboarding])
 
   // Animation loop delegated cleanly to the active ThemePack
   useEffect(() => {
@@ -806,10 +912,10 @@ export function App() {
 
   const urgentItem = snapshot.imminentSchedules[0]
   const hasPomodoroBanner = pomodoro.bannerActive && Boolean(pomodoro.alert)
-  const hasUrgentBanner = Boolean(urgentItem) || hasPomodoroBanner
+  const hasUrgentBanner = !display.dndEnabled && (Boolean(urgentItem) || hasPomodoroBanner)
 
   const hoverBubble = useMemo(() => {
-    if (urgentItem) {
+    if (!display.dndEnabled && urgentItem) {
       const lbl = getScheduleLabelMeta(urgentItem.label).text
       return {
         kind: 'urgent' as const,
@@ -818,7 +924,7 @@ export function App() {
         action: () => handleAcknowledge(urgentItem.id)
       }
     }
-    if (pomodoro.bannerActive && pomodoro.alert) {
+    if (!display.dndEnabled && pomodoro.bannerActive && pomodoro.alert) {
       const finishedFocus = pomodoro.alert.finishedPhase === 'focus'
       return {
         kind: 'urgent' as const,
@@ -835,7 +941,7 @@ export function App() {
         }
       }
     }
-    if (wellnessNudge) {
+    if (!display.dndEnabled && wellnessNudge) {
       return {
         kind: 'wellness' as const,
         text: wellnessNudge,
@@ -882,6 +988,7 @@ export function App() {
     decorSchedule.endMinute,
     decorSchedule.startHour,
     decorSchedule.startMinute,
+    display.dndEnabled,
     handleAcknowledge,
     hoverZone,
     now,
@@ -893,17 +1000,28 @@ export function App() {
     wellnessNudge
   ])
 
+  const dailySummary = useMemo(
+    () => ({
+      completedFocusCount: pomodoro.completedToday,
+      todosDone: todos.filter((t) => t.done).length,
+      todosTotal: todos.length
+    }),
+    [pomodoro.completedToday, todos]
+  )
+
   const isCanvasClickable =
     hoverZone === 'mailbox' || hoverZone === 'clock' || hoverZone === 'tree'
 
   if (isCollapsed) {
-    const reopenLabel = hasUrgentBanner
-      ? '🎆 열기'
-      : pomodoro.status === 'running'
-        ? `${pomodoro.phase === 'focus' ? '🍅' : '☕'} ${formatCountdownSeconds(pomodoro.remainingSeconds)}`
-        : mailbox.unreadCount > 0
-          ? `📮 열기 (${mailbox.unreadCount})`
-          : `${themePack.icon} 열기`
+    const reopenLabel = display.dndEnabled
+      ? '🔕 열기'
+      : hasUrgentBanner
+        ? '🎆 열기'
+        : pomodoro.status === 'running'
+          ? `${pomodoro.phase === 'focus' ? '🍅' : '☕'} ${formatCountdownSeconds(pomodoro.remainingSeconds)}`
+          : mailbox.unreadCount > 0
+            ? `📮 열기 (${mailbox.unreadCount})`
+            : `${themePack.icon} 열기`
 
     return (
       <main className={`overlay-root ${isElectron ? 'electron-mode' : 'web-preview-mode'}`}>
@@ -915,7 +1033,11 @@ export function App() {
           <button
             type="button"
             className={`ctrl-pill reopen-pill ${
-              hasUrgentBanner ? 'alerting' : mailbox.unreadCount > 0 ? 'mail-alert' : ''
+              hasUrgentBanner
+                ? 'alerting'
+                : !display.dndEnabled && mailbox.unreadCount > 0
+                  ? 'mail-alert'
+                  : ''
             }`}
             onClick={() => {
               setIsCollapsed(false)
@@ -933,16 +1055,21 @@ export function App() {
   const upcomingMeta = nextUpcomingSchedule
     ? getScheduleLabelMeta(nextUpcomingSchedule.label)
     : null
-  const showPomodoroPill = pomodoro.status !== 'idle' && activePanel !== 'schedules'
+  const showPomodoroPill =
+    !display.dndEnabled && pomodoro.status !== 'idle' && activePanel !== 'schedules'
 
   return (
     <main
       className={`overlay-root ${isElectron ? 'electron-mode' : 'web-preview-mode'}`}
       onMouseEnter={() => {
-        if (activePanel !== 'none') setClickThrough(false)
+        if (activePanel !== 'none' || showOnboarding) setClickThrough(false)
       }}
     >
       <div className="overlay-stack">
+        {showOnboarding && activePanel === 'none' && (
+          <OnboardingCard isMac={isMac} onDismiss={dismissOnboarding} />
+        )}
+
         {activePanel === 'mailbox' && (
           <MailboxPopover
             profile={mailbox.profile}
@@ -969,9 +1096,12 @@ export function App() {
             themeIcon={themePack.icon}
             dday={dday}
             wellness={wellness}
+            display={display}
+            dailySummary={dailySummary}
             onUpdateDecorSchedule={updateDecorSchedule}
             onUpdateDday={updateDday}
             onUpdateWellness={updateWellness}
+            onUpdateDisplay={updateDisplay}
             onClose={() => setActivePanel('none')}
           />
         )}
@@ -1005,11 +1135,13 @@ export function App() {
             controlsHovered ||
             activePanel !== 'none' ||
             hasUrgentBanner ||
-            mailbox.unreadCount > 0 ||
+            (!display.dndEnabled && mailbox.unreadCount > 0) ||
+            display.dndEnabled ||
             Boolean(updateInfo?.hasUpdate)
               ? 'controls-visible'
               : ''
           }`}
+          style={{ opacity: display.opacity }}
         >
           {hoverBubble && (
             <div
@@ -1038,7 +1170,7 @@ export function App() {
           )}
 
           {/* Subtle D-Day pill perched cleanly on the top-left */}
-          {dday.enabled && activePanel !== 'decor' && (() => {
+          {!display.dndEnabled && dday.enabled && activePanel !== 'decor' && (() => {
             const info = computeDdayLabel(now, dday.targetDate)
             if (!info) return null
             return (
@@ -1057,7 +1189,7 @@ export function App() {
           })()}
 
           {/* Compact "열기" button perched right above the blinking mailbox envelope */}
-          {mailbox.unreadCount > 0 && activePanel !== 'mailbox' && (
+          {!display.dndEnabled && mailbox.unreadCount > 0 && activePanel !== 'mailbox' && (
             <button
               type="button"
               className="mailbox-open-btn"
@@ -1090,34 +1222,37 @@ export function App() {
           )}
 
           {/* Compact upcoming schedule teaser perched above the streetlamp clock */}
-          {nextUpcomingSchedule && upcomingMeta && activePanel !== 'schedules' && (
-            <button
-              type="button"
-              className={`upcoming-pill ${showPomodoroPill ? 'shifted' : ''}`}
-              style={{ borderColor: upcomingMeta.color }}
-              onClick={() => openSchedulePanel('schedules')}
-              onMouseEnter={enterInteractiveUi}
-              onMouseLeave={leaveInteractiveUi}
-              title={`${formatClock(new Date(nextUpcomingSchedule.dueAt))} [${upcomingMeta.text}] ${nextUpcomingSchedule.title}`}
-            >
-              <span
-                className="upcoming-dot"
-                style={{ backgroundColor: upcomingMeta.color }}
-              />
-              <span className="upcoming-time">
-                {formatClock(new Date(nextUpcomingSchedule.dueAt))}
-              </span>
-              <span className="upcoming-title">{nextUpcomingSchedule.title}</span>
-            </button>
-          )}
+          {!display.dndEnabled &&
+            nextUpcomingSchedule &&
+            upcomingMeta &&
+            activePanel !== 'schedules' && (
+              <button
+                type="button"
+                className={`upcoming-pill ${showPomodoroPill ? 'shifted' : ''}`}
+                style={{ borderColor: upcomingMeta.color }}
+                onClick={() => openSchedulePanel('schedules')}
+                onMouseEnter={enterInteractiveUi}
+                onMouseLeave={leaveInteractiveUi}
+                title={`${formatClock(new Date(nextUpcomingSchedule.dueAt))} [${upcomingMeta.text}] ${nextUpcomingSchedule.title}`}
+              >
+                <span
+                  className="upcoming-dot"
+                  style={{ backgroundColor: upcomingMeta.color }}
+                />
+                <span className="upcoming-time">
+                  {formatClock(new Date(nextUpcomingSchedule.dueAt))}
+                </span>
+                <span className="upcoming-title">{nextUpcomingSchedule.title}</span>
+              </button>
+            )}
 
           <canvas
             ref={canvasRef}
             width={PIXEL_WIDTH}
             height={PIXEL_HEIGHT}
             style={{
-              width: PIXEL_WIDTH * PIXEL_SCALE,
-              height: PIXEL_HEIGHT * PIXEL_SCALE
+              width: Math.round(PIXEL_WIDTH * PIXEL_SCALE * display.scale),
+              height: Math.round(PIXEL_HEIGHT * PIXEL_SCALE * display.scale)
             }}
             className={`pixel-canvas ${isCanvasClickable ? 'clickable' : ''}`}
             onMouseMove={handleCanvasMouseMove}
@@ -1161,7 +1296,7 @@ export function App() {
             <button
               type="button"
               className={`ctrl-pill ${activePanel === 'mailbox' ? 'active' : ''} ${
-                mailbox.unreadCount > 0 ? 'mail-alert' : ''
+                !display.dndEnabled && mailbox.unreadCount > 0 ? 'mail-alert' : ''
               }`}
               onClick={() => togglePanel('mailbox')}
               title="우체통 열기"
@@ -1171,12 +1306,24 @@ export function App() {
             <button
               type="button"
               className={`ctrl-pill ${activePanel === 'schedules' ? 'active' : ''} ${
-                urgentItem ? 'alerting' : ''
+                !display.dndEnabled && urgentItem ? 'alerting' : ''
               }`}
               onClick={() => togglePanel('schedules')}
               title="일정 관리"
             >
               📅 {schedules.length > 0 ? schedules.length : ''}
+            </button>
+            <button
+              type="button"
+              className={`ctrl-pill ${display.dndEnabled ? 'dnd-active' : ''}`}
+              onClick={toggleDnd}
+              title={
+                display.dndEnabled
+                  ? '방해금지(회의) 모드 켜짐 — 클릭해서 해제 (Ctrl+Shift+D)'
+                  : '방해금지(회의) 모드 켜기 (Ctrl+Shift+D)'
+              }
+            >
+              {display.dndEnabled ? '🔕 회의중' : '🔕'}
             </button>
             <span className="ctrl-pill clock-pill" title="현재 시각">
               {snapshot.clockLabel}
