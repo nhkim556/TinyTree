@@ -74,7 +74,7 @@ ${css}
   <body>
     <div class="preview-header">
       <strong>🎄 TinyTree 라이브 프리뷰</strong>
-      <span>트리(꾸미기) · 가로등 시계(일정/포모도로/구글캘린더) · 우체통 클릭해 보세요!</span>
+      <span>트리(꾸미기·D-Day) · 게시판(할 일) · 가로등(일정/집중) · 우체통 클릭!</span>
     </div>
     <div id="root"></div>
     <script type="module">
