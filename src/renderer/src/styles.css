@@ -186,6 +186,8 @@ body,
 .popover-panel,
 .time-sim-panel {
   width: 100%;
+  max-height: 336px;
+  overflow-y: auto;
   background: rgba(15, 23, 42, 0.94);
   color: #f8fafc;
   border: 2px solid #334155;
@@ -1228,6 +1230,58 @@ body,
 .dday-pill-count {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: #fde047;
+}
+
+.friend-book {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 7px;
+  border-radius: 7px;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid #334155;
+}
+
+.friend-code-input {
+  width: 88px;
+  flex-shrink: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.friend-book-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 82px;
+  overflow-y: auto;
+}
+
+.friend-book-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: #e2e8f0;
+}
+
+.friend-book-label small {
+  color: #94a3b8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.speech-bubble.wellness {
+  cursor: pointer;
+  background: rgba(12, 74, 110, 0.95);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
+.ctrl-pill.update-pill {
+  border-color: #4ade80;
+  background: rgba(21, 128, 61, 0.92);
+  color: #f0fdf4;
+  font-weight: 700;
 }
 
 

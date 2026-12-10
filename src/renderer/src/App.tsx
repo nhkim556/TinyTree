@@ -21,7 +21,15 @@ import {
 } from '@shared/timeEngine'
 import { parseTodayIcsEvents } from '@shared/icsParser'
 import { formatCountdownSeconds } from '@shared/pomodoro'
-import type { DdayConfig, DecorSchedule, ScheduleItem, ThemePreference, TodoItem } from '@shared/types'
+import type {
+  DdayConfig,
+  DecorSchedule,
+  ScheduleItem,
+  ThemePreference,
+  TodoItem,
+  UpdateInfo,
+  WellnessConfig
+} from '@shared/types'
 import { DecorSchedulePopover } from './components/DecorSchedulePopover'
 import { MailboxPopover } from './components/MailboxPopover'
 import {
@@ -49,6 +57,7 @@ const LOCAL_THEME_KEY = 'tinytree:theme'
 const LOCAL_DECOR_SCHEDULE_KEY = 'tinytree:decor-schedule'
 const LOCAL_TODOS_KEY = 'tinytree:todos'
 const LOCAL_DDAY_KEY = 'tinytree:dday'
+const LOCAL_WELLNESS_KEY = 'tinytree:wellness'
 
 const DEFAULT_DECOR_SCHEDULE: DecorSchedule = {
   startHour: DEFAULT_CONFIG.elfWorkStartHour,
@@ -62,6 +71,18 @@ const DEFAULT_DDAY: DdayConfig = {
   title: '크리스마스',
   targetDate: '2026-12-25'
 }
+
+const DEFAULT_WELLNESS: WellnessConfig = {
+  enabled: true,
+  intervalMinutes: 60
+}
+
+const WELLNESS_MESSAGES = [
+  '💧 물 한 잔 마실 시간이에요!',
+  '🧘 어깨와 목을 잠깐 풀어주세요',
+  '👀 먼 곳을 20초만 바라보며 눈을 쉬어주세요',
+  '🌿 잠깐 일어나서 가볍게 기지개 쭉!'
+] as const
 
 type ActivePanel = 'none' | 'schedules' | 'mailbox' | 'decor'
 
@@ -107,6 +128,28 @@ function loadLocalDday(): DdayConfig {
     // ignore storage errors
   }
   return DEFAULT_DDAY
+}
+
+function loadLocalWellness(): WellnessConfig {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_WELLNESS_KEY)
+    if (!raw) return DEFAULT_WELLNESS
+    const parsed = JSON.parse(raw) as Partial<WellnessConfig>
+    if (
+      typeof parsed.enabled === 'boolean' &&
+      (parsed.intervalMinutes === 30 ||
+        parsed.intervalMinutes === 60 ||
+        parsed.intervalMinutes === 120)
+    ) {
+      return {
+        enabled: parsed.enabled,
+        intervalMinutes: parsed.intervalMinutes
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_WELLNESS
 }
 
 function loadThemePreference(): ThemePreference {
@@ -157,12 +200,16 @@ export function App() {
   const dragOriginRef = useRef<{ x: number; y: number } | null>(null)
   const hideTimerRef = useRef<number | null>(null)
   const controlsHoveredRef = useRef(false)
+  const wellnessIdxRef = useRef(0)
 
   const [now, setNow] = useState<Date>(() => new Date())
   const [themePref, setThemePref] = useState<ThemePreference>(() => loadThemePreference())
   const [decorSchedule, setDecorSchedule] = useState<DecorSchedule>(() => loadDecorSchedule())
   const [todos, setTodos] = useState<TodoItem[]>(() => loadLocalTodos())
   const [dday, setDday] = useState<DdayConfig>(() => loadLocalDday())
+  const [wellness, setWellness] = useState<WellnessConfig>(() => loadLocalWellness())
+  const [wellnessNudge, setWellnessNudge] = useState<string | null>(null)
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
   const [todoSparkleUntilMs, setTodoSparkleUntilMs] = useState<number>(0)
   const [googleCalendarUrl, setGoogleCalendarUrl] = useState<string>(() => {
     try {
@@ -234,6 +281,21 @@ export function App() {
     }
     if (window.tinytree) {
       void window.tinytree.saveSettings({ dday: next })
+    }
+  }, [])
+
+  const updateWellness = useCallback((next: WellnessConfig) => {
+    setWellness(next)
+    if (!next.enabled) {
+      setWellnessNudge(null)
+    }
+    try {
+      window.localStorage.setItem(LOCAL_WELLNESS_KEY, JSON.stringify(next))
+    } catch {
+      // ignore
+    }
+    if (window.tinytree) {
+      void window.tinytree.saveSettings({ wellness: next })
     }
   }, [])
 
@@ -333,6 +395,7 @@ export function App() {
         setGoogleCalendarAlertMin(settings.googleCalendarAlertMinutes)
         if (Array.isArray(settings.todos)) setTodos(settings.todos)
         if (settings.dday) setDday(settings.dday)
+        if (settings.wellness) setWellness(settings.wellness)
       }
     } else {
       setSchedules(loadLocalSchedules())
@@ -342,6 +405,48 @@ export function App() {
   useEffect(() => {
     void hydrateAll()
   }, [hydrateAll])
+
+  // Periodic silent water / stretch / eye-rest reminder (auto-dismisses after 30s)
+  useEffect(() => {
+    if (!wellness.enabled) return
+    let autoHideTimer: number | null = null
+    const interval = window.setInterval(() => {
+      const msg = WELLNESS_MESSAGES[wellnessIdxRef.current % WELLNESS_MESSAGES.length]
+      wellnessIdxRef.current += 1
+      setWellnessNudge(msg)
+      if (autoHideTimer !== null) {
+        window.clearTimeout(autoHideTimer)
+      }
+      autoHideTimer = window.setTimeout(() => {
+        setWellnessNudge(null)
+        autoHideTimer = null
+      }, 30_000)
+    }, wellness.intervalMinutes * 60_000)
+
+    return () => {
+      window.clearInterval(interval)
+      if (autoHideTimer !== null) {
+        window.clearTimeout(autoHideTimer)
+      }
+    }
+  }, [wellness.enabled, wellness.intervalMinutes])
+
+  // Check GitHub Releases once quietly after startup (Electron only)
+  useEffect(() => {
+    if (!window.tinytree) return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      void window.tinytree?.checkForUpdate().then((info) => {
+        if (!cancelled && info.hasUpdate) {
+          setUpdateInfo(info)
+        }
+      })
+    }, 5000)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [])
 
   // Sync Google Calendar (.ics) events on URL change and every 10 minutes
   const syncGoogleCalendar = useCallback(
@@ -730,6 +835,14 @@ export function App() {
         }
       }
     }
+    if (wellnessNudge) {
+      return {
+        kind: 'wellness' as const,
+        text: wellnessNudge,
+        ackLabel: '확인',
+        action: () => setWellnessNudge(null)
+      }
+    }
     if (hoverZone === 'mailbox') {
       return { kind: 'hint' as const, text: '📮 우체통 열기 / 편지 쓰기' }
     }
@@ -776,7 +889,8 @@ export function App() {
     snapshot.decorationProgress,
     snapshot.elvesWorking,
     themePack,
-    urgentItem
+    urgentItem,
+    wellnessNudge
   ])
 
   const isCanvasClickable =
@@ -854,8 +968,10 @@ export function App() {
             elvesWorking={snapshot.elvesWorking}
             themeIcon={themePack.icon}
             dday={dday}
+            wellness={wellness}
             onUpdateDecorSchedule={updateDecorSchedule}
             onUpdateDday={updateDday}
+            onUpdateWellness={updateWellness}
             onClose={() => setActivePanel('none')}
           />
         )}
@@ -889,7 +1005,8 @@ export function App() {
             controlsHovered ||
             activePanel !== 'none' ||
             hasUrgentBanner ||
-            mailbox.unreadCount > 0
+            mailbox.unreadCount > 0 ||
+            Boolean(updateInfo?.hasUpdate)
               ? 'controls-visible'
               : ''
           }`}
@@ -898,16 +1015,23 @@ export function App() {
             <div
               className={`speech-bubble ${hoverBubble.kind}`}
               onClick={() => {
-                if (hoverBubble.kind === 'urgent' && hoverBubble.action) {
+                if (
+                  (hoverBubble.kind === 'urgent' || hoverBubble.kind === 'wellness') &&
+                  hoverBubble.action
+                ) {
                   hoverBubble.action()
                 }
               }}
               onMouseEnter={enterInteractiveUi}
               onMouseLeave={leaveInteractiveUi}
-              role={hoverBubble.kind === 'urgent' ? 'button' : undefined}
+              role={
+                hoverBubble.kind === 'urgent' || hoverBubble.kind === 'wellness'
+                  ? 'button'
+                  : undefined
+              }
             >
               <span>{hoverBubble.text}</span>
-              {hoverBubble.kind === 'urgent' && (
+              {(hoverBubble.kind === 'urgent' || hoverBubble.kind === 'wellness') && (
                 <span className="ack-pill">{hoverBubble.ackLabel}</span>
               )}
             </div>
@@ -1057,6 +1181,16 @@ export function App() {
             <span className="ctrl-pill clock-pill" title="현재 시각">
               {snapshot.clockLabel}
             </span>
+            {updateInfo?.hasUpdate && updateInfo.latestVersion && (
+              <button
+                type="button"
+                className="ctrl-pill update-pill"
+                onClick={() => window.tinytree?.openExternalUrl(updateInfo.releaseUrl)}
+                title={`새 버전 ${updateInfo.latestVersion} 다운로드 페이지 열기`}
+              >
+                ⬆ {updateInfo.latestVersion}
+              </button>
+            )}
             <button
               type="button"
               className="ctrl-pill"

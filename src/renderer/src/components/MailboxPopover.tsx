@@ -1,5 +1,10 @@
-import { useState, type FormEvent } from 'react'
-import { ANONYMOUS_PRESETS, STAMP_EMOJI } from '@shared/mailboxCode'
+import { useMemo, useState, type FormEvent } from 'react'
+import {
+  ANONYMOUS_PRESETS,
+  isValidMailboxCode,
+  normalizeMailboxCode,
+  STAMP_EMOJI
+} from '@shared/mailboxCode'
 import { formatClock } from '@shared/timeEngine'
 import type { Letter, LetterStamp, MailboxProfile } from '@shared/types'
 
@@ -55,6 +60,9 @@ export function MailboxPopover({
   const [openLetterId, setOpenLetterId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [showFriendBook, setShowFriendBook] = useState(false)
+  const [friendCodeDraft, setFriendCodeDraft] = useState('')
+  const [friendNameDraft, setFriendNameDraft] = useState('')
 
   // Compose state
   const [toCode, setToCode] = useState('')
@@ -63,6 +71,42 @@ export function MailboxPopover({
   const [selectedPresetId, setSelectedPresetId] = useState<string>(ANONYMOUS_PRESETS[0].id)
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null)
   const [sending, setSending] = useState(false)
+
+  const friendNameByCode = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const f of profile.friends) {
+      if (f.nickname && f.nickname.trim() && f.nickname.trim() !== f.code) {
+        map.set(f.code, f.nickname.trim())
+      }
+    }
+    return map
+  }, [profile.friends])
+
+  const getDisplaySender = (letter: Letter): string => {
+    if (letter.isAnonymous) return letter.fromNickname
+    return friendNameByCode.get(letter.fromCode) ?? letter.fromNickname
+  }
+
+  const handleSaveFriend = (): void => {
+    const normalized = normalizeMailboxCode(friendCodeDraft)
+    if (!isValidMailboxCode(normalized)) {
+      setFeedback({ ok: false, text: '올바른 코드 형식을 입력해 주세요 (예: TREE-4K9M)' })
+      return
+    }
+    const nick = friendNameDraft.trim().slice(0, 12) || normalized
+    const nextFriends = [
+      { code: normalized, nickname: nick },
+      ...profile.friends.filter((f) => f.code !== normalized)
+    ].slice(0, 12)
+    onUpdateProfile({ friends: nextFriends })
+    setFriendCodeDraft('')
+    setFriendNameDraft('')
+    setFeedback({ ok: true, text: `${nick} (${normalized}) 친구로 저장했어요!` })
+  }
+
+  const handleRemoveFriend = (code: string): void => {
+    onUpdateProfile({ friends: profile.friends.filter((f) => f.code !== code) })
+  }
 
   const openLetter = letters.find((l) => l.id === openLetterId) ?? null
   const activeLetters = letters.filter((l) => !l.archived)
@@ -201,7 +245,7 @@ export function MailboxPopover({
           <div className="letter-card-head">
             <span className="letter-stamp">{STAMP_EMOJI[openLetter.stamp]}</span>
             <div className="letter-sender">
-              <strong>{openLetter.fromNickname}</strong>
+              <strong>{getDisplaySender(openLetter)}</strong>
               <span>
                 {openLetter.isAnonymous ? '익명 응원' : openLetter.fromCode} ·{' '}
                 {formatClock(new Date(openLetter.sentAt))}
@@ -306,7 +350,7 @@ export function MailboxPopover({
                   >
                     <div className="schedule-info">
                       <span className="letter-row-stamp">{STAMP_EMOJI[letter.stamp]}</span>
-                      <span className="schedule-name">{letter.fromNickname}</span>
+                      <span className="schedule-name">{getDisplaySender(letter)}</span>
                       <span className="letter-preview">{letter.body}</span>
                     </div>
                     <div className="letter-row-right">
@@ -370,13 +414,79 @@ export function MailboxPopover({
                 />
                 <button
                   type="button"
+                  className={`mini-btn ${showFriendBook ? 'primary' : ''}`}
+                  onClick={() => setShowFriendBook((prev) => !prev)}
+                  title="친구 별명 등록 및 관리"
+                >
+                  👥 별명
+                </button>
+                <button
+                  type="button"
                   className="mini-btn"
                   onClick={() => setToCode(profile.myCode)}
-                  title="내 코드 입력 (테스트용)"
+                  title="내 코드 입력 (나에게 보내기)"
                 >
                   나에게
                 </button>
               </div>
+
+              {showFriendBook && (
+                <div className="friend-book">
+                  <div className="form-row">
+                    <input
+                      type="text"
+                      className="pixel-input friend-code-input"
+                      placeholder="TREE-XXXX"
+                      value={friendCodeDraft}
+                      maxLength={9}
+                      onChange={(e) => setFriendCodeDraft(e.target.value.toUpperCase())}
+                    />
+                    <input
+                      type="text"
+                      className="pixel-input title-input"
+                      placeholder="별명 (예: 민지, 팀장님)"
+                      value={friendNameDraft}
+                      maxLength={12}
+                      onChange={(e) => setFriendNameDraft(e.target.value)}
+                    />
+                    <button type="button" className="mini-btn primary" onClick={handleSaveFriend}>
+                      저장
+                    </button>
+                  </div>
+                  {profile.friends.length > 0 && (
+                    <div className="friend-book-list">
+                      {profile.friends.map((f) => (
+                        <div key={f.code} className="friend-book-row">
+                          <span className="friend-book-label">
+                            <strong>{f.nickname}</strong> <small>({f.code})</small>
+                          </span>
+                          <div className="schedule-actions">
+                            <button
+                              type="button"
+                              className="mini-btn"
+                              onClick={() => {
+                                setFriendCodeDraft(f.code)
+                                setFriendNameDraft(f.nickname === f.code ? '' : f.nickname)
+                              }}
+                              title="별명 수정"
+                            >
+                              ✎
+                            </button>
+                            <button
+                              type="button"
+                              className="mini-btn danger"
+                              onClick={() => handleRemoveFriend(f.code)}
+                              title="친구 삭제"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {profile.friends.length > 0 && (
                 <div className="preset-row">
@@ -384,10 +494,11 @@ export function MailboxPopover({
                     <button
                       key={f.code}
                       type="button"
-                      className="mini-btn"
+                      className={`mini-btn ${toCode === f.code ? 'primary' : ''}`}
                       onClick={() => setToCode(f.code)}
+                      title={f.code}
                     >
-                      {f.code}
+                      {f.nickname !== f.code ? `${f.nickname}` : f.code}
                     </button>
                   ))}
                 </div>

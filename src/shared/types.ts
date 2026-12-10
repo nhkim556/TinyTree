@@ -38,6 +38,12 @@ export interface DdayConfig {
   targetDate: string
 }
 
+export interface WellnessConfig {
+  enabled: boolean
+  /** Reminder interval in minutes (30 | 60 | 120) */
+  intervalMinutes: 30 | 60 | 120
+}
+
 export type TimeOfDayPhase = 'dawn' | 'morning' | 'afternoon' | 'evening' | 'night'
 
 export type LightMode = 'off' | 'ambient-twinkle' | 'urgent-blink'
@@ -161,6 +167,7 @@ export interface AppSettings {
   dismissedLetterIds: string[]
   todos: TodoItem[]
   dday: DdayConfig
+  wellness: WellnessConfig
 }
 
 export interface TinyTreeBackupBundle {
@@ -169,6 +176,13 @@ export interface TinyTreeBackupBundle {
   settings: AppSettings
   schedules: ScheduleItem[]
   mailbox: MailboxState
+}
+
+export interface UpdateInfo {
+  currentVersion: string
+  latestVersion: string | null
+  hasUpdate: boolean
+  releaseUrl: string
 }
 
 export interface TinyTreeBridge {
@@ -189,5 +203,7 @@ export interface TinyTreeBridge {
   getSettings: () => Promise<AppSettings>
   saveSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>
   fetchCalendarIcs: (url: string) => Promise<{ ok: boolean; icsText?: string; error?: string }>
+  checkForUpdate: () => Promise<UpdateInfo>
+  openExternalUrl: (url: string) => void
   getPlatform: () => string
 }

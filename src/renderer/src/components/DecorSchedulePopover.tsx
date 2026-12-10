@@ -1,5 +1,5 @@
 import { computeDdayLabel } from '@shared/timeEngine'
-import type { DdayConfig, DecorSchedule } from '@shared/types'
+import type { DdayConfig, DecorSchedule, WellnessConfig } from '@shared/types'
 
 interface DecorSchedulePopoverProps {
   now: Date
@@ -8,10 +8,18 @@ interface DecorSchedulePopoverProps {
   elvesWorking: boolean
   themeIcon: string
   dday: DdayConfig
+  wellness: WellnessConfig
   onUpdateDecorSchedule: (next: DecorSchedule) => void
   onUpdateDday: (next: DdayConfig) => void
+  onUpdateWellness: (next: WellnessConfig) => void
   onClose: () => void
 }
+
+const WELLNESS_INTERVALS: ReadonlyArray<{ minutes: 30 | 60 | 120; label: string }> = [
+  { minutes: 30, label: '30분' },
+  { minutes: 60, label: '1시간' },
+  { minutes: 120, label: '2시간' }
+]
 
 const DECOR_PRESETS: ReadonlyArray<{ label: string; schedule: DecorSchedule }> = [
   { label: '8~17시', schedule: { startHour: 8, startMinute: 0, endHour: 17, endMinute: 0 } },
@@ -36,8 +44,10 @@ export function DecorSchedulePopover({
   elvesWorking,
   themeIcon,
   dday,
+  wellness,
   onUpdateDecorSchedule,
   onUpdateDday,
+  onUpdateWellness,
   onClose
 }: DecorSchedulePopoverProps) {
   const startTotalMin = decorSchedule.startHour * 60 + decorSchedule.startMinute
@@ -208,6 +218,40 @@ export function DecorSchedulePopover({
                 </button>
               </div>
             </>
+          )}
+        </section>
+
+        <section className="dday-settings" aria-label="건강 리마인더 설정">
+          <div className="decor-settings-head">
+            <label className="setting-toggle-row">
+              <input
+                type="checkbox"
+                checked={wellness.enabled}
+                onChange={(e) => onUpdateWellness({ ...wellness, enabled: e.target.checked })}
+              />
+              <span>💧 물 · 스트레칭 알림</span>
+            </label>
+            {wellness.enabled && (
+              <div className="repeat-chip-row">
+                {WELLNESS_INTERVALS.map((opt) => (
+                  <button
+                    key={opt.minutes}
+                    type="button"
+                    className={`filter-chip ${wellness.intervalMinutes === opt.minutes ? 'active' : ''}`}
+                    onClick={() =>
+                      onUpdateWellness({ ...wellness, intervalMinutes: opt.minutes })
+                    }
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {wellness.enabled && (
+            <p className="decor-hint">
+              설정한 간격마다 조용히 물 마시기·기지개 알림이 30초간 떴다 사라져요.
+            </p>
           )}
         </section>
       </div>

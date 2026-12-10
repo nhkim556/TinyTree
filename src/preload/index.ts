@@ -5,7 +5,8 @@ import type {
   MailboxProfile,
   MailboxState,
   ScheduleItem,
-  TinyTreeBridge
+  TinyTreeBridge,
+  UpdateInfo
 } from '@shared/types'
 
 const bridge: TinyTreeBridge = {
@@ -77,6 +78,12 @@ const bridge: TinyTreeBridge = {
     url: string
   ): Promise<{ ok: boolean; icsText?: string; error?: string }> => {
     return ipcRenderer.invoke('calendar:fetch-ics', url)
+  },
+  checkForUpdate: (): Promise<UpdateInfo> => {
+    return ipcRenderer.invoke('update:check')
+  },
+  openExternalUrl: (url: string): void => {
+    ipcRenderer.send('shell:open-external', url)
   },
   getPlatform: () => process.platform
 }

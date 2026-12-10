@@ -7,6 +7,7 @@ import {
   Menu,
   nativeImage,
   screen,
+  shell,
   Tray,
   type MenuItemConstructorOptions
 } from 'electron'
@@ -17,8 +18,14 @@ import type {
   Letter,
   MailboxProfile,
   ScheduleItem,
-  TinyTreeBackupBundle
+  TinyTreeBackupBundle,
+  UpdateInfo
 } from '@shared/types'
+import {
+  GITHUB_RELEASES_API_URL,
+  GITHUB_RELEASES_PAGE_URL,
+  isNewerVersion
+} from '@shared/versionCheck'
 import { MailboxStore } from './mailboxStore'
 import { ScheduleStore } from './scheduleStore'
 import { SettingsStore } from './settingsStore'
@@ -316,6 +323,71 @@ async function importBackup(): Promise<void> {
   }
 }
 
+async function checkLatestRelease(): Promise<UpdateInfo> {
+  const currentVersion = app.getVersion()
+  try {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 8_000)
+    const res = await fetch(GITHUB_RELEASES_API_URL, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': `TinyTree/${currentVersion}`
+      },
+      signal: controller.signal
+    })
+    clearTimeout(timer)
+    if (!res.ok) {
+      return {
+        currentVersion,
+        latestVersion: null,
+        hasUpdate: false,
+        releaseUrl: GITHUB_RELEASES_PAGE_URL
+      }
+    }
+    const data = (await res.json()) as { tag_name?: string; html_url?: string }
+    const tag = typeof data.tag_name === 'string' ? data.tag_name : null
+    const releaseUrl =
+      typeof data.html_url === 'string' && /^https:\/\//i.test(data.html_url)
+        ? data.html_url
+        : GITHUB_RELEASES_PAGE_URL
+    return {
+      currentVersion,
+      latestVersion: tag,
+      hasUpdate: Boolean(tag && isNewerVersion(currentVersion, tag)),
+      releaseUrl
+    }
+  } catch {
+    return {
+      currentVersion,
+      latestVersion: null,
+      hasUpdate: false,
+      releaseUrl: GITHUB_RELEASES_PAGE_URL
+    }
+  }
+}
+
+async function handleTrayUpdateCheck(): Promise<void> {
+  const info = await checkLatestRelease()
+  if (info.hasUpdate && info.latestVersion) {
+    const res = await dialog.showMessageBox({
+      type: 'info',
+      title: 'TinyTree 업데이트 안내',
+      message: `새 버전 ${info.latestVersion}이 출시되었어요! (현재 v${info.currentVersion})`,
+      buttons: ['다운로드 페이지 열기', '나중에'],
+      defaultId: 0
+    })
+    if (res.response === 0) {
+      void shell.openExternal(info.releaseUrl)
+    }
+  } else {
+    await dialog.showMessageBox({
+      type: 'info',
+      title: 'TinyTree 업데이트 확인',
+      message: `현재 최신 버전(v${info.currentVersion})을 사용 중이에요!`
+    })
+  }
+}
+
 function rebuildTrayMenu(): void {
   if (!tray) return
   const shortcutLabel = process.platform === 'darwin' ? '⌘⇧T' : 'Ctrl+Shift+T'
@@ -384,6 +456,10 @@ function rebuildTrayMenu(): void {
           click: () => void importBackup()
         }
       ]
+    },
+    {
+      label: `업데이트 확인 (v${app.getVersion()})`,
+      click: () => void handleTrayUpdateCheck()
     },
     { type: 'separator' },
     {
@@ -464,6 +540,16 @@ function registerIpc(): void {
 
   ipcMain.handle('settings:save', (_event, patch: Partial<AppSettings>) => {
     return settingsStore?.update(patch)
+  })
+
+  ipcMain.handle('update:check', async () => {
+    return checkLatestRelease()
+  })
+
+  ipcMain.on('shell:open-external', (_event, rawUrl: string) => {
+    if (typeof rawUrl === 'string' && /^https:\/\//i.test(rawUrl)) {
+      void shell.openExternal(rawUrl)
+    }
   })
 
   ipcMain.handle(

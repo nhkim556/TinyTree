@@ -27,6 +27,10 @@ export function createDefaultSettings(): AppSettings {
       enabled: true,
       title: '크리스마스',
       targetDate: '2026-12-25'
+    },
+    wellness: {
+      enabled: true,
+      intervalMinutes: 60
     }
   }
 }
@@ -100,6 +104,14 @@ function sanitizeSettings(raw: Partial<AppSettings>): AppSettings {
         }
       : defaults.dday
 
+  const wl = raw.wellness
+  const wellness =
+    wl &&
+    typeof wl.enabled === 'boolean' &&
+    (wl.intervalMinutes === 30 || wl.intervalMinutes === 60 || wl.intervalMinutes === 120)
+      ? { enabled: wl.enabled, intervalMinutes: wl.intervalMinutes }
+      : defaults.wellness
+
   return {
     themePref,
     decorSchedule: decorValid ? ds : defaults.decorSchedule,
@@ -109,7 +121,8 @@ function sanitizeSettings(raw: Partial<AppSettings>): AppSettings {
     pomodoroStats,
     dismissedLetterIds: dismissed,
     todos,
-    dday
+    dday,
+    wellness
   }
 }
 
