@@ -46,7 +46,8 @@ let alwaysOnTopEnabled = true
 let keepOnTopTimer: NodeJS.Timeout | null = null
 
 const OVERLAY_WIDTH = 400
-const OVERLAY_HEIGHT = 640
+const LEGACY_OVERLAY_HEIGHT = 640
+const MAX_OVERLAY_HEIGHT = 820
 const TOGGLE_SHORTCUT = 'CommandOrControl+Shift+T'
 const DND_SHORTCUT = 'CommandOrControl+Shift+D'
 
@@ -54,15 +55,25 @@ function getPosFilePath(): string {
   return join(app.getPath('userData'), 'window-pos.json')
 }
 
-function getCornerPositionForDisplay(display: Electron.Display): { x: number; y: number } {
+function getOverlayHeightForDisplay(display: Electron.Display): number {
+  return Math.min(MAX_OVERLAY_HEIGHT, Math.max(540, display.workArea.height - 20))
+}
+
+function getCornerPositionForDisplay(display: Electron.Display): {
+  x: number
+  y: number
+  height: number
+} {
   const { workArea } = display
+  const height = getOverlayHeightForDisplay(display)
   return {
     x: Math.round(workArea.x + workArea.width - OVERLAY_WIDTH - 16),
-    y: Math.round(workArea.y + workArea.height - OVERLAY_HEIGHT - 12)
+    y: Math.round(workArea.y + workArea.height - height - 12),
+    height
   }
 }
 
-function getCursorDisplayPosition(): { x: number; y: number } {
+function getCursorDisplayPosition(): { x: number; y: number; height: number } {
   try {
     const cursor = screen.getCursorScreenPoint()
     const display = screen.getDisplayNearestPoint(cursor)
@@ -72,31 +83,51 @@ function getCursorDisplayPosition(): { x: number; y: number } {
   }
 }
 
-function isPositionVisibleOnAnyDisplay(x: number, y: number): boolean {
+function findDisplayForPoint(cx: number, cy: number): Electron.Display | null {
   const displays = screen.getAllDisplays()
-  return displays.some(({ workArea }) => {
-    const cx = x + OVERLAY_WIDTH / 2
-    const cy = y + OVERLAY_HEIGHT / 2
-    return (
-      cx >= workArea.x &&
-      cx <= workArea.x + workArea.width &&
-      cy >= workArea.y &&
-      cy <= workArea.y + workArea.height
-    )
-  })
+  return (
+    displays.find(
+      ({ workArea }) =>
+        cx >= workArea.x &&
+        cx <= workArea.x + workArea.width &&
+        cy >= workArea.y &&
+        cy <= workArea.y + workArea.height
+    ) ?? null
+  )
 }
 
-function loadSavedPosition(): { x: number; y: number } {
+function loadSavedPosition(): { x: number; y: number; height: number } {
   try {
     const file = getPosFilePath()
     if (existsSync(file)) {
-      const parsed = JSON.parse(readFileSync(file, 'utf-8')) as { x?: number; y?: number }
-      if (
-        typeof parsed.x === 'number' &&
-        typeof parsed.y === 'number' &&
-        isPositionVisibleOnAnyDisplay(parsed.x, parsed.y)
-      ) {
-        return { x: Math.round(parsed.x), y: Math.round(parsed.y) }
+      const parsed = JSON.parse(readFileSync(file, 'utf-8')) as {
+        x?: number
+        y?: number
+        height?: number
+      }
+      if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+        const savedHeight =
+          typeof parsed.height === 'number' && parsed.height >= 400
+            ? parsed.height
+            : LEGACY_OVERLAY_HEIGHT
+        const anchorCenterX = parsed.x + OVERLAY_WIDTH / 2
+        const anchorBottomY = parsed.y + savedHeight
+        const display = findDisplayForPoint(anchorCenterX, anchorBottomY - 80)
+        if (display) {
+          const height = getOverlayHeightForDisplay(display)
+          const { workArea } = display
+          // Preserve the visual tree bottom anchor when upgrading from 640px to taller overlay
+          const adjustedY = anchorBottomY - height
+          const clampedX = Math.max(
+            workArea.x,
+            Math.min(workArea.x + workArea.width - OVERLAY_WIDTH, parsed.x)
+          )
+          const clampedY = Math.max(
+            workArea.y,
+            Math.min(workArea.y + workArea.height - height, adjustedY)
+          )
+          return { x: Math.round(clampedX), y: Math.round(clampedY), height }
+        }
       }
     }
   } catch {
@@ -105,11 +136,16 @@ function loadSavedPosition(): { x: number; y: number } {
   return getCursorDisplayPosition()
 }
 
-function savePosition(x: number, y: number): void {
+function savePosition(x: number, y: number, height?: number): void {
   try {
     const file = getPosFilePath()
     mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, JSON.stringify({ x: Math.round(x), y: Math.round(y) }), 'utf-8')
+    const h = height ?? mainWindow?.getBounds().height ?? MAX_OVERLAY_HEIGHT
+    writeFileSync(
+      file,
+      JSON.stringify({ x: Math.round(x), y: Math.round(y), height: Math.round(h) }),
+      'utf-8'
+    )
   } catch {
     // Ignore disk write failures
   }
@@ -141,9 +177,9 @@ function toggleVisibility(): void {
 
 function moveToDisplay(display: Electron.Display): void {
   if (!mainWindow || mainWindow.isDestroyed()) return
-  const { x, y } = getCornerPositionForDisplay(display)
-  mainWindow.setPosition(x, y)
-  savePosition(x, y)
+  const { x, y, height } = getCornerPositionForDisplay(display)
+  mainWindow.setBounds({ x, y, width: OVERLAY_WIDTH, height })
+  savePosition(x, y, height)
   bringToFront()
 }
 
@@ -163,11 +199,11 @@ function moveToNextDisplay(): void {
 }
 
 function createOverlayWindow(): BrowserWindow {
-  const { x, y } = loadSavedPosition()
+  const { x, y, height } = loadSavedPosition()
 
   const win = new BrowserWindow({
     width: OVERLAY_WIDTH,
-    height: OVERLAY_HEIGHT,
+    height,
     x,
     y,
     transparent: true,
@@ -230,9 +266,9 @@ function buildMonitorSubmenu(): MenuItemConstructorOptions[] {
       label: '현재 마우스 모니터로 이동',
       click: () => {
         if (!mainWindow || mainWindow.isDestroyed()) return
-        const { x, y } = getCursorDisplayPosition()
-        mainWindow.setPosition(x, y)
-        savePosition(x, y)
+        const { x, y, height } = getCursorDisplayPosition()
+        mainWindow.setBounds({ x, y, width: OVERLAY_WIDTH, height })
+        savePosition(x, y, height)
         bringToFront()
       }
     },
@@ -523,9 +559,9 @@ function registerIpc(): void {
 
   ipcMain.on('overlay:reset-position', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return
-    const { x, y } = getCursorDisplayPosition()
-    mainWindow.setPosition(x, y)
-    savePosition(x, y)
+    const { x, y, height } = getCursorDisplayPosition()
+    mainWindow.setBounds({ x, y, width: OVERLAY_WIDTH, height })
+    savePosition(x, y, height)
   })
 
   ipcMain.on('overlay:hide', () => {

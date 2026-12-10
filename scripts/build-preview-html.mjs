@@ -61,7 +61,7 @@ ${css}
       }
       #root {
         width: 400px;
-        height: 640px;
+        height: 780px;
         display: flex;
         align-items: flex-end;
         justify-content: center;

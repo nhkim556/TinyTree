@@ -189,8 +189,9 @@ body,
 .popover-panel,
 .time-sim-panel {
   width: 100%;
-  max-height: 336px;
+  max-height: calc(100vh - 300px);
   overflow-y: auto;
+  scrollbar-width: none;
   background: rgba(15, 23, 42, 0.94);
   color: #f8fafc;
   border: 2px solid #334155;
@@ -198,6 +199,11 @@ body,
   padding: 10px;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
   font-size: 12px;
+}
+
+.popover-panel::-webkit-scrollbar,
+.popover-panel *::-webkit-scrollbar {
+  display: none;
 }
 
 .popover-header,
@@ -309,8 +315,6 @@ body,
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-height: 112px;
-  overflow-y: auto;
 }
 
 .schedule-empty {
@@ -765,9 +769,6 @@ body,
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-height: 138px;
-  overflow-y: auto;
-  padding-right: 2px;
 }
 
 .anon-preset-btn {
@@ -934,10 +935,6 @@ body,
 .clear-read-btn:hover {
   text-decoration: underline;
   color: #fecaca;
-}
-
-.mailbox-list {
-  max-height: 176px;
 }
 
 .letter-row-right {
@@ -1255,8 +1252,6 @@ body,
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 82px;
-  overflow-y: auto;
 }
 
 .friend-book-row {
@@ -1430,8 +1425,6 @@ body,
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 112px;
-  overflow-y: auto;
 }
 
 .dday-row {
@@ -1486,10 +1479,6 @@ body,
 
 .todo-popover {
   border-color: #b45309;
-}
-
-.todo-board-list {
-  max-height: 196px;
 }
 
 
