@@ -1,11 +1,15 @@
-import type { DecorSchedule } from '@shared/types'
+import { computeDdayLabel } from '@shared/timeEngine'
+import type { DdayConfig, DecorSchedule } from '@shared/types'
 
 interface DecorSchedulePopoverProps {
+  now: Date
   decorSchedule: DecorSchedule
   decorationProgress: number
   elvesWorking: boolean
   themeIcon: string
+  dday: DdayConfig
   onUpdateDecorSchedule: (next: DecorSchedule) => void
+  onUpdateDday: (next: DdayConfig) => void
   onClose: () => void
 }
 
@@ -26,16 +30,20 @@ function formatDecorTime(hour: number, minute: number): string {
 }
 
 export function DecorSchedulePopover({
+  now,
   decorSchedule,
   decorationProgress,
   elvesWorking,
   themeIcon,
+  dday,
   onUpdateDecorSchedule,
+  onUpdateDday,
   onClose
 }: DecorSchedulePopoverProps) {
   const startTotalMin = decorSchedule.startHour * 60 + decorSchedule.startMinute
   const endTotalMin = decorSchedule.endHour * 60 + decorSchedule.endMinute
   const pct = Math.round(decorationProgress * 100)
+  const ddayInfo = computeDdayLabel(now, dday.targetDate)
 
   const handleStartChange = (nextStartMin: number): void => {
     const safeEndMin = Math.max(nextStartMin + 30, endTotalMin)
@@ -66,9 +74,9 @@ export function DecorSchedulePopover({
       : '시작 대기 중'
 
   return (
-    <aside className="popover-panel decor-popover" aria-label="나무 꾸미기 시간 설정">
+    <aside className="popover-panel decor-popover" aria-label="트리 설정">
       <header className="popover-header">
-        <span className="popover-title">{themeIcon} 나무 꾸미기 시간</span>
+        <span className="popover-title">{themeIcon} 나무 꾸미기 · D-Day</span>
         <div className="popover-header-actions">
           <span className="decor-range-badge">{statusText}</span>
           <button type="button" className="mini-btn" onClick={onClose} aria-label="닫기">
@@ -79,8 +87,8 @@ export function DecorSchedulePopover({
 
       <div className="decor-popover-body">
         <div className="decor-time-labels">
-          <span>시작 시간</span>
-          <span>종료 시간</span>
+          <span>꾸미기 시작</span>
+          <span>꾸미기 종료</span>
         </div>
         <div className="decor-time-row">
           <select
@@ -132,8 +140,76 @@ export function DecorSchedulePopover({
 
         <p className="decor-hint">
           {formatDecorTime(decorSchedule.startHour, decorSchedule.startMinute)} ~{' '}
-          {formatDecorTime(decorSchedule.endHour, decorSchedule.endMinute)} 동안 엘프가 트리를 꾸미고 선물 4개가 차례로 완성돼요.
+          {formatDecorTime(decorSchedule.endHour, decorSchedule.endMinute)} 동안 엘프가 트리를 꾸미고, 종료 시 축하 불꽃놀이가 터져요.
         </p>
+
+        <section className="dday-settings" aria-label="D-Day 배지 설정">
+          <div className="decor-settings-head">
+            <label className="setting-toggle-row">
+              <input
+                type="checkbox"
+                checked={dday.enabled}
+                onChange={(e) => onUpdateDday({ ...dday, enabled: e.target.checked })}
+              />
+              <span>🗓️ D-Day 배지 표시</span>
+            </label>
+            {dday.enabled && ddayInfo && (
+              <span className="decor-range-badge">{ddayInfo.badgeText}</span>
+            )}
+          </div>
+          {dday.enabled && (
+            <>
+              <div className="form-row">
+                <input
+                  type="text"
+                  className="pixel-input title-input"
+                  placeholder="예: 크리스마스, 시험, 휴가"
+                  maxLength={14}
+                  value={dday.title}
+                  onChange={(e) => onUpdateDday({ ...dday, title: e.target.value })}
+                />
+                <input
+                  type="date"
+                  className="pixel-input dday-date-input"
+                  value={dday.targetDate}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      onUpdateDday({ ...dday, targetDate: e.target.value })
+                    }
+                  }}
+                />
+              </div>
+              <div className="preset-row">
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() =>
+                    onUpdateDday({
+                      enabled: true,
+                      title: '크리스마스',
+                      targetDate: `${now.getFullYear()}-12-25`
+                    })
+                  }
+                >
+                  🎄 크리스마스
+                </button>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() =>
+                    onUpdateDday({
+                      enabled: true,
+                      title: '새해',
+                      targetDate: `${now.getFullYear() + 1}-01-01`
+                    })
+                  }
+                >
+                  🎍 새해
+                </button>
+              </div>
+            </>
+          )}
+        </section>
       </div>
     </aside>
   )

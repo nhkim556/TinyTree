@@ -11,9 +11,9 @@ export interface PomodoroPreset {
 }
 
 export const POMODORO_PRESETS: readonly PomodoroPreset[] = [
-  { id: '25-5', label: '25/5분', focusMinutes: 25, breakMinutes: 5 },
-  { id: '50-10', label: '50/10분', focusMinutes: 50, breakMinutes: 10 },
-  { id: '15-3', label: '15/3분', focusMinutes: 15, breakMinutes: 3 }
+  { id: '25-5', label: '25분 집중 · 5분 휴식', focusMinutes: 25, breakMinutes: 5 },
+  { id: '50-10', label: '50분 집중 · 10분 휴식', focusMinutes: 50, breakMinutes: 10 },
+  { id: '15-3', label: '15분 집중 · 3분 휴식', focusMinutes: 15, breakMinutes: 3 }
 ]
 
 export interface PomodoroAlert {

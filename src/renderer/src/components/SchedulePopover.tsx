@@ -1,10 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { formatCountdownSeconds, POMODORO_PRESETS } from '@shared/pomodoro'
-import { formatClock, formatScheduleCountdown } from '@shared/timeEngine'
-import type { ScheduleItem, ScheduleLabel } from '@shared/types'
+import {
+  formatClock,
+  formatScheduleCountdown,
+  isScheduleAcknowledgedForDay,
+  resolveEffectiveDueAt
+} from '@shared/timeEngine'
+import type { ScheduleItem, ScheduleLabel, ScheduleRepeat, TodoItem } from '@shared/types'
 import type { UsePomodoroResult } from '../hooks/usePomodoro'
 
-export type ClockPopoverTab = 'schedules' | 'pomodoro'
+export type ClockPopoverTab = 'schedules' | 'todos' | 'pomodoro'
 
 export interface CalendarSyncState {
   icsUrl: string
@@ -20,6 +25,7 @@ interface SchedulePopoverProps {
   initialTab?: ClockPopoverTab
   schedules: ScheduleItem[]
   imminentIds: Set<string>
+  todos: TodoItem[]
   pomodoro: UsePomodoroResult
   calendarSync: CalendarSyncState
   onSaveCalendarUrl: (url: string) => void
@@ -28,6 +34,10 @@ interface SchedulePopoverProps {
   onUpdate: (item: ScheduleItem) => void
   onAcknowledge: (id: string) => void
   onDelete: (id: string) => void
+  onAddTodo: (text: string) => void
+  onToggleTodo: (id: string) => void
+  onDeleteTodo: (id: string) => void
+  onClearDoneTodos: () => void
   onClose: () => void
 }
 
@@ -41,6 +51,12 @@ export const SCHEDULE_LABELS: ReadonlyArray<{
   { id: 'meeting', text: '회의', color: '#93c5fd', bg: 'rgba(29, 78, 216, 0.35)' },
   { id: 'personal', text: '개인', color: '#d8b4fe', bg: 'rgba(126, 34, 206, 0.35)' },
   { id: 'important', text: '중요', color: '#fca5a5', bg: 'rgba(185, 28, 28, 0.4)' }
+]
+
+const REPEAT_OPTIONS: ReadonlyArray<{ id: ScheduleRepeat; text: string }> = [
+  { id: 'once', text: '1회' },
+  { id: 'daily', text: '매일' },
+  { id: 'weekdays', text: '평일' }
 ]
 
 export function getScheduleLabelMeta(label?: ScheduleLabel) {
@@ -72,6 +88,7 @@ export function SchedulePopover({
   initialTab = 'schedules',
   schedules,
   imminentIds,
+  todos,
   pomodoro,
   calendarSync,
   onSaveCalendarUrl,
@@ -80,6 +97,10 @@ export function SchedulePopover({
   onUpdate,
   onAcknowledge,
   onDelete,
+  onAddTodo,
+  onToggleTodo,
+  onDeleteTodo,
+  onClearDoneTodos,
   onClose
 }: SchedulePopoverProps) {
   const [tab, setTab] = useState<ClockPopoverTab>(initialTab)
@@ -97,12 +118,15 @@ export function SchedulePopover({
 
   const [title, setTitle] = useState('')
   const [label, setLabel] = useState<ScheduleLabel>('work')
+  const [repeat, setRepeat] = useState<ScheduleRepeat>('once')
   const [meridiem, setMeridiem] = useState<'AM' | 'PM'>(initial.meridiem)
   const [hour12, setHour12] = useState<number>(initial.hour12)
   const [minute, setMinute] = useState<number>(initial.minute)
   const [timePicked, setTimePicked] = useState(false)
   const [showTimePicker, setShowTimePicker] = useState(false)
   const [alertMinutesBefore, setAlertMinutesBefore] = useState(10)
+
+  const [todoDraft, setTodoDraft] = useState('')
 
   const formattedSelectedTime = `${meridiem === 'AM' ? '오전' : '오후'} ${hour12}:${String(
     minute
@@ -113,6 +137,7 @@ export function SchedulePopover({
     setEditingId(null)
     setTitle('')
     setLabel('work')
+    setRepeat('once')
     setMeridiem(next.meridiem)
     setHour12(next.hour12)
     setMinute(next.minute)
@@ -128,6 +153,7 @@ export function SchedulePopover({
     setEditingId(item.id)
     setTitle(item.title)
     setLabel(item.label ?? 'work')
+    setRepeat(item.repeat ?? 'once')
     setMeridiem(parts.meridiem)
     setHour12(parts.hour12)
     setMinute(parts.minute)
@@ -152,7 +178,9 @@ export function SchedulePopover({
         alertMinutesBefore,
         createdAt: now.toISOString(),
         label,
+        repeat,
         acknowledged: false,
+        acknowledgedDay: undefined,
         source: 'local'
       })
       resetForm()
@@ -166,26 +194,40 @@ export function SchedulePopover({
       alertMinutesBefore,
       createdAt: now.toISOString(),
       label,
+      repeat,
       acknowledged: false,
       source: 'local'
     })
     setTitle('')
+    setRepeat('once')
     setShowTimePicker(false)
   }
 
-  const sorted = [...schedules].sort(
-    (a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime()
-  )
+  const handleAddTodoSubmit = (e: FormEvent): void => {
+    e.preventDefault()
+    const trimmed = todoDraft.trim()
+    if (!trimmed) return
+    onAddTodo(trimmed)
+    setTodoDraft('')
+  }
 
+  const sorted = [...schedules].sort((a, b) => {
+    const da = (resolveEffectiveDueAt(a, now) ?? new Date(a.dueAt)).getTime()
+    const db = (resolveEffectiveDueAt(b, now) ?? new Date(b.dueAt)).getTime()
+    return da - db
+  })
+
+  const doneTodoCount = todos.filter((t) => t.done).length
+  const remainingTodoCount = todos.length - doneTodoCount
   const timerProgress =
     pomodoro.totalSeconds > 0
       ? Math.min(1, Math.max(0, 1 - pomodoro.remainingSeconds / pomodoro.totalSeconds))
       : 0
 
   return (
-    <aside className="popover-panel" aria-label="TinyTree 일정 및 집중 타이머">
+    <aside className="popover-panel" aria-label="TinyTree 일정, 할 일 및 집중 타이머">
       <header className="popover-header">
-        <span className="popover-title">🕰️ 일정 · 집중 타이머</span>
+        <span className="popover-title">🕰️ 일정 · 할 일 · 집중</span>
         <div className="popover-header-actions">
           <button
             type="button"
@@ -272,7 +314,14 @@ export function SchedulePopover({
           className={`mini-btn tab-btn ${tab === 'schedules' ? 'primary' : ''}`}
           onClick={() => setTab('schedules')}
         >
-          📅 일정 알림 ({schedules.length})
+          📅 일정 ({schedules.length})
+        </button>
+        <button
+          type="button"
+          className={`mini-btn tab-btn ${tab === 'todos' ? 'primary' : ''}`}
+          onClick={() => setTab('todos')}
+        >
+          ✅ 할 일 {remainingTodoCount > 0 ? `(${remainingTodoCount})` : ''}
         </button>
         <button
           type="button"
@@ -281,7 +330,7 @@ export function SchedulePopover({
         >
           {pomodoro.status !== 'idle'
             ? `${pomodoro.phase === 'focus' ? '🍅' : '☕'} ${formatCountdownSeconds(pomodoro.remainingSeconds)}`
-            : '🍅 집중 타이머'}
+            : '🍅 집중'}
         </button>
       </div>
 
@@ -311,7 +360,21 @@ export function SchedulePopover({
             </div>
 
             <div className="field-group">
-              <span className="field-label">일정 라벨</span>
+              <div className="field-label-row">
+                <span className="field-label">라벨 · 반복</span>
+                <div className="repeat-chip-row" role="radiogroup" aria-label="일정 반복">
+                  {REPEAT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`filter-chip ${repeat === opt.id ? 'active' : ''}`}
+                      onClick={() => setRepeat(opt.id)}
+                    >
+                      {opt.id !== 'once' ? `🔁 ${opt.text}` : opt.text}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="label-chip-row">
                 {SCHEDULE_LABELS.map((item) => {
                   const active = label === item.id
@@ -453,13 +516,16 @@ export function SchedulePopover({
                 const isImminent = imminentIds.has(item.id)
                 const isEditing = editingId === item.id
                 const isSynced = item.source === 'google-ics'
-                const dueDate = new Date(item.dueAt)
+                const isAcked = isScheduleAcknowledgedForDay(item, now)
+                const dueDate = resolveEffectiveDueAt(item, now) ?? new Date(item.dueAt)
                 const labelMeta = getScheduleLabelMeta(item.label)
+                const repeatBadge =
+                  item.repeat === 'daily' ? '매일' : item.repeat === 'weekdays' ? '평일' : null
                 return (
                   <li
                     key={item.id}
                     className={`schedule-item ${isImminent ? 'imminent' : ''} ${
-                      item.acknowledged ? 'done' : ''
+                      isAcked ? 'done' : ''
                     } ${isEditing ? 'editing' : ''}`}
                   >
                     <div className="schedule-info">
@@ -483,16 +549,17 @@ export function SchedulePopover({
                       </span>
                       <span className="schedule-time">{formatClock(dueDate)}</span>
                       <span className="schedule-name">{item.title}</span>
+                      {repeatBadge && <span className="repeat-tag">🔁{repeatBadge}</span>}
                       <span className="schedule-meta">
-                        {item.acknowledged
+                        {isAcked
                           ? '확인됨'
                           : isImminent
-                            ? `🔥 ${formatScheduleCountdown(now, item.dueAt)}`
+                            ? `🔥 ${formatScheduleCountdown(now, dueDate.toISOString())}`
                             : `${item.alertMinutesBefore}분 전`}
                       </span>
                     </div>
                     <div className="schedule-actions">
-                      {isImminent && !item.acknowledged && (
+                      {isImminent && !isAcked && (
                         <button
                           type="button"
                           className="mini-btn primary"
@@ -532,17 +599,80 @@ export function SchedulePopover({
             )}
           </ul>
         </>
+      ) : tab === 'todos' ? (
+        <section className="todo-panel" aria-label="오늘의 할 일">
+          <form className="form-row" onSubmit={handleAddTodoSubmit}>
+            <input
+              type="text"
+              className="pixel-input title-input"
+              placeholder="오늘 끝낼 일 (예: 보고서 초안, 영단어 1강)"
+              value={todoDraft}
+              maxLength={40}
+              onChange={(e) => setTodoDraft(e.target.value)}
+            />
+            <button type="submit" className="mini-btn primary">
+              추가
+            </button>
+          </form>
+
+          {todos.length > 0 && (
+            <div className="todo-summary-bar">
+              <span className="decor-range-badge">
+                완료 {doneTodoCount}/{todos.length}
+              </span>
+              {doneTodoCount > 0 && (
+                <button type="button" className="clear-read-btn" onClick={onClearDoneTodos}>
+                  완료 항목 정리
+                </button>
+              )}
+            </div>
+          )}
+
+          <ul className="schedule-list mailbox-list">
+            {todos.length === 0 ? (
+              <li className="schedule-empty">
+                시간 정해두지 않은 할 일을 적어두세요. 완료 체크할 때마다 트리 위에서 축하 불꽃이 터져요! ✨
+              </li>
+            ) : (
+              todos.map((todo) => (
+                <li
+                  key={todo.id}
+                  className={`schedule-item todo-row ${todo.done ? 'done' : ''}`}
+                >
+                  <label className="todo-check-label">
+                    <input
+                      type="checkbox"
+                      checked={todo.done}
+                      onChange={() => onToggleTodo(todo.id)}
+                    />
+                    <span className={`todo-text ${todo.done ? 'checked' : ''}`}>{todo.text}</span>
+                  </label>
+                  <button
+                    type="button"
+                    className="mini-btn danger"
+                    onClick={() => onDeleteTodo(todo.id)}
+                    aria-label="할 일 삭제"
+                  >
+                    ×
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        </section>
       ) : (
         <section className="pomodoro-panel" aria-label="무음 집중 타이머">
-          <div className="preset-row">
+          <div className="pomo-preset-grid">
             {POMODORO_PRESETS.map((p) => (
               <button
                 key={p.id}
                 type="button"
-                className={`mini-btn ${pomodoro.preset.id === p.id ? 'primary' : ''}`}
+                className={`mini-btn pomo-preset-btn ${pomodoro.preset.id === p.id ? 'primary' : ''}`}
                 onClick={() => pomodoro.selectPreset(p.id)}
+                title={p.label}
               >
-                {p.label}
+                <span className="pomo-preset-focus">{p.focusMinutes}분 집중</span>
+                <span className="pomo-preset-break">휴식 {p.breakMinutes}분</span>
               </button>
             ))}
           </div>

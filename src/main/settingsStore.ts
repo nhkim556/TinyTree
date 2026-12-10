@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { DEFAULT_CONFIG } from '@shared/timeEngine'
-import type { AppSettings } from '@shared/types'
+import type { AppSettings, TodoItem } from '@shared/types'
 
 const MAX_DISMISSED_IDS = 200
+const MAX_TODOS = 20
 
 export function createDefaultSettings(): AppSettings {
   return {
@@ -20,7 +21,13 @@ export function createDefaultSettings(): AppSettings {
       day: '',
       completedFocusCount: 0
     },
-    dismissedLetterIds: []
+    dismissedLetterIds: [],
+    todos: [],
+    dday: {
+      enabled: true,
+      title: '크리스마스',
+      targetDate: '2026-12-25'
+    }
   }
 }
 
@@ -61,6 +68,38 @@ function sanitizeSettings(raw: Partial<AppSettings>): AppSettings {
       ? { day: ps.day, completedFocusCount: Math.max(0, Math.floor(ps.completedFocusCount)) }
       : defaults.pomodoroStats
 
+  const todos: TodoItem[] = Array.isArray(raw.todos)
+    ? raw.todos
+        .filter(
+          (t): t is TodoItem =>
+            Boolean(t) &&
+            typeof t.id === 'string' &&
+            typeof t.text === 'string' &&
+            typeof t.done === 'boolean'
+        )
+        .slice(0, MAX_TODOS)
+        .map((t) => ({
+          id: t.id,
+          text: t.text.trim().slice(0, 40),
+          done: t.done,
+          createdAt: typeof t.createdAt === 'string' ? t.createdAt : new Date().toISOString()
+        }))
+    : []
+
+  const dd = raw.dday
+  const dday =
+    dd &&
+    typeof dd.enabled === 'boolean' &&
+    typeof dd.title === 'string' &&
+    typeof dd.targetDate === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(dd.targetDate)
+      ? {
+          enabled: dd.enabled,
+          title: dd.title.trim().slice(0, 16) || 'D-Day',
+          targetDate: dd.targetDate
+        }
+      : defaults.dday
+
   return {
     themePref,
     decorSchedule: decorValid ? ds : defaults.decorSchedule,
@@ -68,7 +107,9 @@ function sanitizeSettings(raw: Partial<AppSettings>): AppSettings {
       typeof raw.googleCalendarIcsUrl === 'string' ? raw.googleCalendarIcsUrl.trim() : '',
     googleCalendarAlertMinutes: alertMin,
     pomodoroStats,
-    dismissedLetterIds: dismissed
+    dismissedLetterIds: dismissed,
+    todos,
+    dday
   }
 }
 

@@ -2,6 +2,7 @@ export type ThemeId = 'xmas' | 'spring'
 export type ThemePreference = 'auto' | ThemeId
 
 export type ScheduleLabel = 'work' | 'meeting' | 'personal' | 'important'
+export type ScheduleRepeat = 'once' | 'daily' | 'weekdays'
 
 export interface ScheduleItem {
   id: string
@@ -14,9 +15,27 @@ export interface ScheduleItem {
   createdAt?: string
   /** Optional category label badge */
   label?: ScheduleLabel
+  /** Optional recurrence rule: once (default), daily, or weekdays (Mon-Fri) */
+  repeat?: ScheduleRepeat
   acknowledged?: boolean
+  /** Local YYYY-MM-DD day when a recurring schedule was last acknowledged */
+  acknowledgedDay?: string
   /** 'google-ics' for read-only synced external calendar events */
   source?: 'local' | 'google-ics'
+}
+
+export interface TodoItem {
+  id: string
+  text: string
+  done: boolean
+  createdAt: string
+}
+
+export interface DdayConfig {
+  enabled: boolean
+  title: string
+  /** YYYY-MM-DD local target date */
+  targetDate: string
 }
 
 export type TimeOfDayPhase = 'dawn' | 'morning' | 'afternoon' | 'evening' | 'night'
@@ -140,6 +159,8 @@ export interface AppSettings {
     completedFocusCount: number
   }
   dismissedLetterIds: string[]
+  todos: TodoItem[]
+  dday: DdayConfig
 }
 
 export interface TinyTreeBackupBundle {

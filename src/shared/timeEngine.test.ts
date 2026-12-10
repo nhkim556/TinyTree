@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   areElvesWorking,
+  computeDdayLabel,
   computeDecorationProgress,
   evaluateScene,
   formatScheduleCountdown,
@@ -177,5 +178,47 @@ describe('TinyTree timeEngine', () => {
     expect(evaluateScene(localDate(19, 30), [], customConfig).completionCelebration).toBe(true)
     expect(evaluateScene(localDate(19, 31), [], customConfig).completionCelebration).toBe(true)
     expect(evaluateScene(localDate(19, 32), [], customConfig).completionCelebration).toBe(false)
+  })
+
+  it('supports daily and weekdays recurring schedules and resets acknowledgement next day', () => {
+    const weekdayStandup: ScheduleItem = {
+      id: 'rep-1',
+      title: '데일리 스탠드업',
+      dueAt: new Date(2026, 11, 10, 10, 0, 0).toISOString(),
+      alertMinutesBefore: 10,
+      repeat: 'weekdays',
+      acknowledgedDay: '2026-12-10'
+    }
+
+    // Dec 10 (Thu) already acknowledged today -> suppressed
+    expect(evaluateScene(new Date(2026, 11, 10, 9, 50, 30), [weekdayStandup]).imminentSchedules).toHaveLength(0)
+
+    // Dec 11 (Fri) new day -> automatically fires again!
+    const friday = evaluateScene(new Date(2026, 11, 11, 9, 50, 30), [weekdayStandup])
+    expect(friday.imminentSchedules).toHaveLength(1)
+    expect(friday.lightMode).toBe('urgent-blink')
+
+    // Dec 12 (Sat) weekend -> skipped for 'weekdays'
+    const saturday = evaluateScene(new Date(2026, 11, 12, 9, 50, 30), [weekdayStandup])
+    expect(saturday.imminentSchedules).toHaveLength(0)
+
+    // 'daily' fires on Saturday too!
+    const dailyTask: ScheduleItem = { ...weekdayStandup, id: 'rep-2', repeat: 'daily' }
+    expect(evaluateScene(new Date(2026, 11, 12, 9, 50, 30), [dailyTask]).imminentSchedules).toHaveLength(1)
+  })
+
+  it('computes D-Day badge labels accurately (D-N, D-Day!, D+N)', () => {
+    expect(computeDdayLabel(new Date(2026, 11, 10, 12, 0), '2026-12-25')).toEqual({
+      diffDays: 15,
+      badgeText: 'D-15'
+    })
+    expect(computeDdayLabel(new Date(2026, 11, 25, 12, 0), '2026-12-25')).toEqual({
+      diffDays: 0,
+      badgeText: 'D-Day!'
+    })
+    expect(computeDdayLabel(new Date(2026, 11, 27, 12, 0), '2026-12-25')).toEqual({
+      diffDays: -2,
+      badgeText: 'D+2'
+    })
   })
 })

@@ -154,29 +154,98 @@ export const ALERT_FIREWORKS_MS = 60_000
 export const ALERT_BANNER_MS = 120_000
 export const ALERT_AUTO_DISMISS_MS = ALERT_FIREWORKS_MS
 
+export function getLocalDateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+    date.getDate()
+  ).padStart(2, '0')}`
+}
+
+export function isScheduleAcknowledgedForDay(item: ScheduleItem, now: Date): boolean {
+  const repeat = item.repeat ?? 'once'
+  if (repeat === 'once') return Boolean(item.acknowledged)
+  return item.acknowledgedDay === getLocalDateKey(now)
+}
+
+/**
+ * Projects a recurring schedule ('daily' or 'weekdays') onto `now`'s local calendar day.
+ * Returns null if a 'weekdays' schedule falls on Saturday or Sunday.
+ */
+export function resolveEffectiveDueAt(item: ScheduleItem, now: Date): Date | null {
+  const raw = new Date(item.dueAt)
+  if (Number.isNaN(raw.getTime())) return null
+
+  const repeat = item.repeat ?? 'once'
+  if (repeat === 'once') return raw
+
+  const dow = now.getDay() // 0 Sun .. 6 Sat
+  if (repeat === 'weekdays' && (dow === 0 || dow === 6)) {
+    return null
+  }
+
+  return new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    raw.getHours(),
+    raw.getMinutes(),
+    0,
+    0
+  )
+}
+
 export function getImminentSchedules(
   now: Date,
   schedules: ScheduleItem[],
   durationMs: number = ALERT_BANNER_MS
 ): ScheduleItem[] {
   const nowMs = now.getTime()
-  return schedules
-    .filter((item) => {
-      if (item.acknowledged) return false
-      const dueMs = new Date(item.dueAt).getTime()
-      if (Number.isNaN(dueMs)) return false
-      const windowMs = Math.max(1, item.alertMinutesBefore) * 60_000
-      const baseTriggerMs = dueMs - windowMs
-      const createdMs = item.createdAt ? new Date(item.createdAt).getTime() : Number.NaN
-      // If created while already inside its alert window, trigger immediately on creation
-      const triggerMs =
-        !Number.isNaN(createdMs) && createdMs > baseTriggerMs && createdMs <= dueMs
-          ? createdMs
-          : baseTriggerMs
-      const elapsedSinceTrigger = nowMs - triggerMs
-      return elapsedSinceTrigger >= 0 && elapsedSinceTrigger < durationMs
-    })
-    .sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime())
+  const active: ScheduleItem[] = []
+
+  for (const item of schedules) {
+    if (isScheduleAcknowledgedForDay(item, now)) continue
+    const effectiveDue = resolveEffectiveDueAt(item, now)
+    if (!effectiveDue) continue
+
+    const dueMs = effectiveDue.getTime()
+    const windowMs = Math.max(1, item.alertMinutesBefore) * 60_000
+    const baseTriggerMs = dueMs - windowMs
+    const repeat = item.repeat ?? 'once'
+    const createdMs = item.createdAt ? new Date(item.createdAt).getTime() : Number.NaN
+
+    // Only apply created-inside-window quick trigger on the day it was created
+    const createdToday =
+      !Number.isNaN(createdMs) && getLocalDateKey(new Date(createdMs)) === getLocalDateKey(now)
+    const triggerMs =
+      (repeat === 'once' || createdToday) &&
+      !Number.isNaN(createdMs) &&
+      createdMs > baseTriggerMs &&
+      createdMs <= dueMs
+        ? createdMs
+        : baseTriggerMs
+
+    const elapsedSinceTrigger = nowMs - triggerMs
+    if (elapsedSinceTrigger >= 0 && elapsedSinceTrigger < durationMs) {
+      active.push(repeat === 'once' ? item : { ...item, dueAt: effectiveDue.toISOString() })
+    }
+  }
+
+  return active.sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime())
+}
+
+export function computeDdayLabel(
+  now: Date,
+  targetDateStr: string
+): { diffDays: number; badgeText: string } | null {
+  const match = targetDateStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return null
+  const target = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 0, 0, 0, 0)
+  if (Number.isNaN(target.getTime())) return null
+
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0)
+  const diffDays = Math.round((target.getTime() - today.getTime()) / 86_400_000)
+  const badgeText =
+    diffDays === 0 ? 'D-Day!' : diffDays > 0 ? `D-${diffDays}` : `D+${Math.abs(diffDays)}`
+  return { diffDays, badgeText }
 }
 
 export function formatScheduleCountdown(now: Date, dueAtIso: string): string {

@@ -7,17 +7,21 @@ import {
   type MouseEvent as ReactMouseEvent
 } from 'react'
 import {
+  computeDdayLabel,
   DEFAULT_CONFIG,
   evaluateScene,
   formatClock,
   formatScheduleCountdown,
   generateDailySantaWindows,
+  getLocalDateKey,
   hashSeed,
+  isScheduleAcknowledgedForDay,
+  resolveEffectiveDueAt,
   resolveThemeId
 } from '@shared/timeEngine'
 import { parseTodayIcsEvents } from '@shared/icsParser'
 import { formatCountdownSeconds } from '@shared/pomodoro'
-import type { DecorSchedule, ScheduleItem, ThemePreference } from '@shared/types'
+import type { DdayConfig, DecorSchedule, ScheduleItem, ThemePreference, TodoItem } from '@shared/types'
 import { DecorSchedulePopover } from './components/DecorSchedulePopover'
 import { MailboxPopover } from './components/MailboxPopover'
 import {
@@ -43,12 +47,20 @@ import {
 const LOCAL_SCHEDULES_KEY = 'tinytree:schedules'
 const LOCAL_THEME_KEY = 'tinytree:theme'
 const LOCAL_DECOR_SCHEDULE_KEY = 'tinytree:decor-schedule'
+const LOCAL_TODOS_KEY = 'tinytree:todos'
+const LOCAL_DDAY_KEY = 'tinytree:dday'
 
 const DEFAULT_DECOR_SCHEDULE: DecorSchedule = {
   startHour: DEFAULT_CONFIG.elfWorkStartHour,
   startMinute: 0,
   endHour: DEFAULT_CONFIG.elfWorkEndHour,
   endMinute: 0
+}
+
+const DEFAULT_DDAY: DdayConfig = {
+  enabled: true,
+  title: '크리스마스',
+  targetDate: '2026-12-25'
 }
 
 type ActivePanel = 'none' | 'schedules' | 'mailbox' | 'decor'
@@ -62,6 +74,39 @@ function loadLocalSchedules(): ScheduleItem[] {
   } catch {
     return []
   }
+}
+
+function loadLocalTodos(): TodoItem[] {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_TODOS_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as TodoItem[]) : []
+  } catch {
+    return []
+  }
+}
+
+function loadLocalDday(): DdayConfig {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_DDAY_KEY)
+    if (!raw) return DEFAULT_DDAY
+    const parsed = JSON.parse(raw) as Partial<DdayConfig>
+    if (
+      typeof parsed.enabled === 'boolean' &&
+      typeof parsed.title === 'string' &&
+      typeof parsed.targetDate === 'string'
+    ) {
+      return {
+        enabled: parsed.enabled,
+        title: parsed.title,
+        targetDate: parsed.targetDate
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_DDAY
 }
 
 function loadThemePreference(): ThemePreference {
@@ -116,6 +161,9 @@ export function App() {
   const [now, setNow] = useState<Date>(() => new Date())
   const [themePref, setThemePref] = useState<ThemePreference>(() => loadThemePreference())
   const [decorSchedule, setDecorSchedule] = useState<DecorSchedule>(() => loadDecorSchedule())
+  const [todos, setTodos] = useState<TodoItem[]>(() => loadLocalTodos())
+  const [dday, setDday] = useState<DdayConfig>(() => loadLocalDday())
+  const [todoSparkleUntilMs, setTodoSparkleUntilMs] = useState<number>(0)
   const [googleCalendarUrl, setGoogleCalendarUrl] = useState<string>(() => {
     try {
       return window.localStorage.getItem('tinytree:gcal-ics-url') ?? ''
@@ -177,6 +225,76 @@ export function App() {
     }
   }, [])
 
+  const updateDday = useCallback((next: DdayConfig) => {
+    setDday(next)
+    try {
+      window.localStorage.setItem(LOCAL_DDAY_KEY, JSON.stringify(next))
+    } catch {
+      // ignore
+    }
+    if (window.tinytree) {
+      void window.tinytree.saveSettings({ dday: next })
+    }
+  }, [])
+
+  const persistTodos = useCallback((updater: (prev: TodoItem[]) => TodoItem[]) => {
+    setTodos((prev) => {
+      const next = updater(prev)
+      try {
+        window.localStorage.setItem(LOCAL_TODOS_KEY, JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+      if (window.tinytree) {
+        void window.tinytree.saveSettings({ todos: next })
+      }
+      return next
+    })
+  }, [])
+
+  const handleAddTodo = useCallback(
+    (text: string) => {
+      const clean = text.trim().slice(0, 40)
+      if (!clean) return
+      const item: TodoItem = {
+        id: `todo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        text: clean,
+        done: false,
+        createdAt: new Date().toISOString()
+      }
+      persistTodos((prev) => [item, ...prev].slice(0, 20))
+    },
+    [persistTodos]
+  )
+
+  const handleToggleTodo = useCallback(
+    (id: string) => {
+      let newlyCompleted = false
+      persistTodos((prev) =>
+        prev.map((item) => {
+          if (item.id !== id) return item
+          if (!item.done) newlyCompleted = true
+          return { ...item, done: !item.done }
+        })
+      )
+      if (newlyCompleted) {
+        setTodoSparkleUntilMs(Date.now() + 3500)
+      }
+    },
+    [persistTodos]
+  )
+
+  const handleDeleteTodo = useCallback(
+    (id: string) => {
+      persistTodos((prev) => prev.filter((item) => item.id !== id))
+    },
+    [persistTodos]
+  )
+
+  const handleClearDoneTodos = useCallback(() => {
+    persistTodos((prev) => prev.filter((item) => !item.done))
+  }, [persistTodos])
+
   const saveCalendarUrl = useCallback((url: string) => {
     const clean = url.trim()
     setGoogleCalendarUrl(clean)
@@ -213,6 +331,8 @@ export function App() {
         setDecorSchedule(settings.decorSchedule)
         setGoogleCalendarUrl(settings.googleCalendarIcsUrl)
         setGoogleCalendarAlertMin(settings.googleCalendarAlertMinutes)
+        if (Array.isArray(settings.todos)) setTodos(settings.todos)
+        if (settings.dday) setDday(settings.dday)
       }
     } else {
       setSchedules(loadLocalSchedules())
@@ -330,10 +450,13 @@ export function App() {
     () => evaluateScene(now, allSchedules, dailyConfig),
     [allSchedules, dailyConfig, now]
   )
+  const todoSparkleActive = now.getTime() < todoSparkleUntilMs
   const renderSnapshot = useMemo(
     () =>
-      pomodoro.fireworksActive ? { ...snapshot, lightMode: 'urgent-blink' as const } : snapshot,
-    [pomodoro.fireworksActive, snapshot]
+      pomodoro.fireworksActive || todoSparkleActive
+        ? { ...snapshot, lightMode: 'urgent-blink' as const }
+        : snapshot,
+    [pomodoro.fireworksActive, snapshot, todoSparkleActive]
   )
 
   const imminentIds = useMemo(
@@ -341,18 +464,24 @@ export function App() {
     [snapshot.imminentSchedules]
   )
 
-  // Next upcoming (unacknowledged, not yet passed) schedule to preview above streetlamp clock
+  // Next upcoming (unacknowledged today, not yet passed) schedule to preview above streetlamp clock
   const nextUpcomingSchedule = useMemo(() => {
     const nowMs = now.getTime()
-    return (
-      allSchedules
-        .filter((item) => {
-          if (item.acknowledged) return false
-          const dueMs = new Date(item.dueAt).getTime()
-          return !Number.isNaN(dueMs) && dueMs >= nowMs - 60_000
+    const candidates: Array<{ item: ScheduleItem; dueMs: number }> = []
+    for (const item of allSchedules) {
+      if (isScheduleAcknowledgedForDay(item, now)) continue
+      const effectiveDue = resolveEffectiveDueAt(item, now)
+      if (!effectiveDue) continue
+      const dueMs = effectiveDue.getTime()
+      if (dueMs >= nowMs - 60_000) {
+        candidates.push({
+          item: item.repeat && item.repeat !== 'once' ? { ...item, dueAt: effectiveDue.toISOString() } : item,
+          dueMs
         })
-        .sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime())[0] ?? null
-    )
+      }
+    }
+    candidates.sort((a, b) => a.dueMs - b.dueMs)
+    return candidates[0]?.item ?? null
   }, [allSchedules, now])
 
   const persistSchedules = useCallback((next: ScheduleItem[]) => {
@@ -384,8 +513,15 @@ export function App() {
         setAckedSyncedIds((prev) => new Set(prev).add(id))
         return
       }
+      const todayKey = getLocalDateKey(new Date())
       persistSchedules(
-        schedules.map((item) => (item.id === id ? { ...item, acknowledged: true } : item))
+        schedules.map((item) => {
+          if (item.id !== id) return item
+          if (item.repeat && item.repeat !== 'once') {
+            return { ...item, acknowledgedDay: todayKey }
+          }
+          return { ...item, acknowledged: true }
+        })
       )
     },
     [persistSchedules, schedules]
@@ -712,11 +848,14 @@ export function App() {
 
         {activePanel === 'decor' && (
           <DecorSchedulePopover
+            now={now}
             decorSchedule={decorSchedule}
             decorationProgress={snapshot.decorationProgress}
             elvesWorking={snapshot.elvesWorking}
             themeIcon={themePack.icon}
+            dday={dday}
             onUpdateDecorSchedule={updateDecorSchedule}
+            onUpdateDday={updateDday}
             onClose={() => setActivePanel('none')}
           />
         )}
@@ -727,6 +866,7 @@ export function App() {
             initialTab={scheduleTab}
             schedules={allSchedules}
             imminentIds={imminentIds}
+            todos={todos}
             pomodoro={pomodoro}
             calendarSync={calendarSyncState}
             onSaveCalendarUrl={saveCalendarUrl}
@@ -735,6 +875,10 @@ export function App() {
             onUpdate={handleUpdateSchedule}
             onAcknowledge={handleAcknowledge}
             onDelete={handleDeleteSchedule}
+            onAddTodo={handleAddTodo}
+            onToggleTodo={handleToggleTodo}
+            onDeleteTodo={handleDeleteTodo}
+            onClearDoneTodos={handleClearDoneTodos}
             onClose={() => setActivePanel('none')}
           />
         )}
@@ -768,6 +912,25 @@ export function App() {
               )}
             </div>
           )}
+
+          {/* Subtle D-Day pill perched cleanly on the top-left */}
+          {dday.enabled && activePanel !== 'decor' && (() => {
+            const info = computeDdayLabel(now, dday.targetDate)
+            if (!info) return null
+            return (
+              <button
+                type="button"
+                className="dday-pill"
+                onClick={() => togglePanel('decor')}
+                onMouseEnter={enterInteractiveUi}
+                onMouseLeave={leaveInteractiveUi}
+                title={`${dday.title} (${dday.targetDate}) — 클릭해서 D-Day 수정`}
+              >
+                <span>{dday.title}</span>
+                <span className="dday-pill-count">{info.badgeText}</span>
+              </button>
+            )
+          })()}
 
           {/* Compact "열기" button perched right above the blinking mailbox envelope */}
           {mailbox.unreadCount > 0 && activePanel !== 'mailbox' && (
