@@ -1367,3 +1367,48 @@ body,
   color: #94a3b8;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
+
+.gcal-oauth-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.gcal-signin-btn {
+  width: 100%;
+  padding: 6px 8px;
+  text-align: center;
+}
+
+.gcal-connected-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(20, 83, 45, 0.35);
+  border: 1px solid rgba(74, 222, 128, 0.45);
+}
+
+.gcal-account-email {
+  font-size: 11px;
+  color: #dcfce7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.gcal-account-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.gcal-ics-toggle {
+  align-self: flex-start;
+  font-size: 10.5px;
+}
+

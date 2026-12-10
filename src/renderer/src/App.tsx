@@ -19,12 +19,14 @@ import {
   resolveEffectiveDueAt,
   resolveThemeId
 } from '@shared/timeEngine'
+import { dedupeSyncedSchedules } from '@shared/googleCalendar'
 import { parseTodayIcsEvents } from '@shared/icsParser'
 import { formatCountdownSeconds } from '@shared/pomodoro'
 import type {
   DdayConfig,
   DecorSchedule,
   DisplaySettings,
+  GoogleAuthStatus,
   ScheduleItem,
   ThemePreference,
   TodoItem,
@@ -241,6 +243,8 @@ export function App() {
   const hideTimerRef = useRef<number | null>(null)
   const controlsHoveredRef = useRef(false)
   const wellnessIdxRef = useRef(0)
+  const syncSeqRef = useRef(0)
+  const lastCalendarDayRef = useRef(getLocalDateKey(new Date()))
 
   const [now, setNow] = useState<Date>(() => new Date())
   const [themePref, setThemePref] = useState<ThemePreference>(() => loadThemePreference())
@@ -267,6 +271,12 @@ export function App() {
   const [calendarSyncing, setCalendarSyncing] = useState(false)
   const [calendarLastSyncedAt, setCalendarLastSyncedAt] = useState<string | null>(null)
   const [calendarSyncError, setCalendarSyncError] = useState<string | null>(null)
+  const [googleAuth, setGoogleAuth] = useState<GoogleAuthStatus>({
+    configured: false,
+    connected: false,
+    email: null
+  })
+  const [googleSigningIn, setGoogleSigningIn] = useState(false)
 
   const [schedules, setSchedules] = useState<ScheduleItem[]>([])
   const [activePanel, setActivePanel] = useState<ActivePanel>('none')
@@ -472,13 +482,15 @@ export function App() {
   // Hydrate unified settings & schedules from Electron userData (or browser localStorage)
   const hydrateAll = useCallback(async (): Promise<void> => {
     if (window.tinytree) {
-      const [items, settings, loginEnabled] = await Promise.all([
+      const [items, settings, loginEnabled, gAuth] = await Promise.all([
         window.tinytree.getSchedules(),
         window.tinytree.getSettings(),
-        window.tinytree.getAutoLaunch()
+        window.tinytree.getAutoLaunch(),
+        window.tinytree.getGoogleAuthStatus()
       ])
       setSchedules(items)
       setAutoLaunch(loginEnabled)
+      setGoogleAuth(gAuth)
       if (settings) {
         setThemePref(settings.themePref)
         setDecorSchedule(settings.decorSchedule)
@@ -553,67 +565,165 @@ export function App() {
     }
   }, [])
 
-  // Sync Google Calendar (.ics) events on URL change, network recovery, and every 10 minutes
+  // Sync Google Calendar (OAuth primary + optional .ics fallback) every 10 minutes & on network recovery
   const syncGoogleCalendar = useCallback(
-    async (urlOverride?: string): Promise<void> => {
-      const targetUrl = (urlOverride ?? googleCalendarUrl).trim()
-      if (!targetUrl) {
+    async (opts?: {
+      urlOverride?: string
+      oauthConnectedOverride?: boolean
+      manual?: boolean
+    }): Promise<void> => {
+      const targetUrl = (opts?.urlOverride ?? googleCalendarUrl).trim()
+      const useOAuth =
+        Boolean(window.tinytree) && (opts?.oauthConnectedOverride ?? googleAuth.connected)
+
+      if (!useOAuth && !targetUrl) {
+        syncSeqRef.current += 1
         setSyncedCalendarSchedules([])
         setCalendarSyncError(null)
         return
       }
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (opts?.manual) {
+          setCalendarSyncError('인터넷 연결이 없어 동기화할 수 없어요 (연결되면 자동 동기화돼요)')
+        }
         return
       }
+
+      const mySeq = ++syncSeqRef.current
       setCalendarSyncing(true)
       setCalendarSyncError(null)
+
+      const merged: ScheduleItem[] = []
+      let lastError: string | null = null
+
       try {
-        let icsText: string | undefined
-        if (window.tinytree) {
-          const result = await window.tinytree.fetchCalendarIcs(targetUrl)
-          if (!result.ok || !result.icsText) {
-            setCalendarSyncError(result.error ?? '캘린더 동기화에 실패했어요')
-            setCalendarSyncing(false)
-            return
+        if (useOAuth && window.tinytree) {
+          const oauthRes = await window.tinytree.fetchGoogleCalendarEvents(googleCalendarAlertMin)
+          if (mySeq !== syncSeqRef.current) return
+          if (oauthRes.ok && Array.isArray(oauthRes.items)) {
+            merged.push(...oauthRes.items)
+          } else {
+            lastError = oauthRes.error ?? '구글 캘린더 동기화에 실패했어요'
+            if (oauthRes.authExpired) {
+              setGoogleAuth((prev) => ({ ...prev, connected: false, email: null }))
+            }
           }
-          icsText = result.icsText
-        } else {
-          const res = await fetch(targetUrl)
-          if (!res.ok) throw new Error(`HTTP ${res.status}`)
-          icsText = await res.text()
         }
 
-        const parsed = parseTodayIcsEvents(icsText, new Date(), googleCalendarAlertMin)
-        setSyncedCalendarSchedules(parsed)
-        setCalendarLastSyncedAt(formatClock(new Date()))
-      } catch {
-        setCalendarSyncError(
-          window.tinytree
-            ? '캘린더를 불러올 수 없어요. 비공개 iCal 주소를 확인해 주세요'
-            : '브라우저 프리뷰에서는 CORS 제한이 있어요 (데스크톱 앱에서 정상 동기화됨)'
-        )
+        if (targetUrl) {
+          try {
+            let icsText: string | undefined
+            if (window.tinytree) {
+              const result = await window.tinytree.fetchCalendarIcs(targetUrl)
+              if (mySeq !== syncSeqRef.current) return
+              if (!result.ok || !result.icsText) {
+                lastError = result.error ?? '캘린더 동기화에 실패했어요'
+              } else {
+                icsText = result.icsText
+              }
+            } else {
+              const res = await fetch(targetUrl)
+              if (!res.ok) throw new Error(`HTTP ${res.status}`)
+              icsText = await res.text()
+            }
+
+            if (icsText) {
+              const parsed = parseTodayIcsEvents(icsText, new Date(), googleCalendarAlertMin)
+              merged.push(...parsed)
+            }
+          } catch {
+            lastError = window.tinytree
+              ? '캘린더를 불러올 수 없어요. 비공개 iCal 주소를 확인해 주세요'
+              : '브라우저 프리뷰에서는 CORS 제한이 있어요 (데스크톱 앱에서 정상 동기화됨)'
+          }
+        }
+
+        if (mySeq !== syncSeqRef.current) return
+        const deduped = dedupeSyncedSchedules(merged)
+        setSyncedCalendarSchedules(deduped)
+        setCalendarSyncError(lastError)
+        if (!lastError || deduped.length > 0) {
+          setCalendarLastSyncedAt(formatClock(new Date()))
+        }
       } finally {
-        setCalendarSyncing(false)
+        if (mySeq === syncSeqRef.current) {
+          setCalendarSyncing(false)
+        }
       }
     },
-    [googleCalendarAlertMin, googleCalendarUrl]
+    [googleAuth.connected, googleCalendarAlertMin, googleCalendarUrl]
   )
 
+  const handleGoogleSignIn = useCallback(async (): Promise<void> => {
+    if (!window.tinytree) {
+      setCalendarSyncError('구글 로그인은 데스크톱 앱에서 사용할 수 있어요')
+      return
+    }
+    setGoogleSigningIn(true)
+    setCalendarSyncError(null)
+    try {
+      const res = await window.tinytree.signInGoogleCalendar()
+      if (!res.ok || !res.status) {
+        setCalendarSyncError(res.error ?? '구글 로그인에 실패했어요')
+        return
+      }
+      // Updating googleAuth.connected triggers the sync useEffect once cleanly
+      setGoogleAuth(res.status)
+    } finally {
+      setGoogleSigningIn(false)
+    }
+  }, [])
+
+  const handleCancelGoogleSignIn = useCallback(() => {
+    window.tinytree?.cancelGoogleSignIn()
+    setGoogleSigningIn(false)
+  }, [])
+
+  const handleGoogleSignOut = useCallback(async (): Promise<void> => {
+    if (!window.tinytree) return
+    syncSeqRef.current += 1
+    const nextStatus = await window.tinytree.signOutGoogleCalendar()
+    setGoogleAuth(nextStatus)
+    setCalendarSyncError(null)
+    if (!googleCalendarUrl) {
+      setSyncedCalendarSchedules([])
+      setCalendarLastSyncedAt(null)
+    }
+  }, [googleCalendarUrl])
+
   useEffect(() => {
-    if (!googleCalendarUrl) return
-    void syncGoogleCalendar(googleCalendarUrl)
+    if (!googleAuth.connected && !googleCalendarUrl) {
+      syncSeqRef.current += 1
+      setSyncedCalendarSchedules([])
+      setCalendarLastSyncedAt(null)
+      return
+    }
+    void syncGoogleCalendar()
     const timer = window.setInterval(() => {
-      void syncGoogleCalendar(googleCalendarUrl)
+      void syncGoogleCalendar()
     }, 10 * 60_000)
     const handleOnline = (): void => {
-      void syncGoogleCalendar(googleCalendarUrl)
+      void syncGoogleCalendar()
     }
     window.addEventListener('online', handleOnline)
     return () => {
       window.clearInterval(timer)
       window.removeEventListener('online', handleOnline)
     }
-  }, [googleCalendarUrl, syncGoogleCalendar])
+  }, [googleAuth.connected, googleCalendarUrl, syncGoogleCalendar])
+
+  // Clear yesterday's synced calendar events & ack cache immediately at midnight rollover
+  const currentDayKey = getLocalDateKey(now)
+  useEffect(() => {
+    if (lastCalendarDayRef.current === currentDayKey) return
+    lastCalendarDayRef.current = currentDayKey
+    syncSeqRef.current += 1
+    setSyncedCalendarSchedules([])
+    setAckedSyncedIds(new Set())
+    if (googleAuth.connected || googleCalendarUrl) {
+      void syncGoogleCalendar()
+    }
+  }, [currentDayKey, googleAuth.connected, googleCalendarUrl, syncGoogleCalendar])
 
   // Subscribe to tray menu toggles and backup restore notification
   useEffect(() => {
@@ -743,7 +853,7 @@ export function App() {
 
   const handleAcknowledge = useCallback(
     (id: string) => {
-      if (id.startsWith('ics-')) {
+      if (id.startsWith('ics-') || id.startsWith('gcal-')) {
         setAckedSyncedIds((prev) => new Set(prev).add(id))
         return
       }
@@ -775,14 +885,22 @@ export function App() {
       syncing: calendarSyncing,
       syncedCount: syncedCalendarSchedules.length,
       lastSyncedAt: calendarLastSyncedAt,
-      error: calendarSyncError
+      error: calendarSyncError,
+      oauthConfigured: googleAuth.configured,
+      oauthConnected: googleAuth.connected,
+      oauthEmail: googleAuth.email,
+      oauthSigningIn: googleSigningIn
     }),
     [
       calendarLastSyncedAt,
       calendarSyncError,
       calendarSyncing,
+      googleAuth.configured,
+      googleAuth.connected,
+      googleAuth.email,
       googleCalendarAlertMin,
       googleCalendarUrl,
+      googleSigningIn,
       syncedCalendarSchedules.length
     ]
   )
@@ -1144,7 +1262,10 @@ export function App() {
             pomodoro={pomodoro}
             calendarSync={calendarSyncState}
             onSaveCalendarUrl={saveCalendarUrl}
-            onSyncCalendarNow={() => void syncGoogleCalendar()}
+            onSyncCalendarNow={() => void syncGoogleCalendar({ manual: true })}
+            onGoogleSignIn={() => void handleGoogleSignIn()}
+            onCancelGoogleSignIn={handleCancelGoogleSignIn}
+            onGoogleSignOut={() => void handleGoogleSignOut()}
             onAdd={handleAddSchedule}
             onUpdate={handleUpdateSchedule}
             onAcknowledge={handleAcknowledge}
@@ -1339,7 +1460,7 @@ export function App() {
               onClick={() => togglePanel('schedules')}
               title="일정 관리"
             >
-              📅 {schedules.length > 0 ? schedules.length : ''}
+              📅 {allSchedules.length > 0 ? allSchedules.length : ''}
             </button>
             <button
               type="button"

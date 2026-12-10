@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AppSettings,
+  GoogleAuthStatus,
   Letter,
   MailboxProfile,
   MailboxState,
@@ -98,6 +99,27 @@ const bridge: TinyTreeBridge = {
     url: string
   ): Promise<{ ok: boolean; icsText?: string; error?: string }> => {
     return ipcRenderer.invoke('calendar:fetch-ics', url)
+  },
+  getGoogleAuthStatus: (): Promise<GoogleAuthStatus> => {
+    return ipcRenderer.invoke('gcal:status')
+  },
+  signInGoogleCalendar: (): Promise<{
+    ok: boolean
+    status?: GoogleAuthStatus
+    error?: string
+  }> => {
+    return ipcRenderer.invoke('gcal:signin')
+  },
+  cancelGoogleSignIn: (): void => {
+    ipcRenderer.send('gcal:cancel-signin')
+  },
+  signOutGoogleCalendar: (): Promise<GoogleAuthStatus> => {
+    return ipcRenderer.invoke('gcal:signout')
+  },
+  fetchGoogleCalendarEvents: (
+    alertMinutesBefore: number
+  ): Promise<{ ok: boolean; items?: ScheduleItem[]; authExpired?: boolean; error?: string }> => {
+    return ipcRenderer.invoke('gcal:events', alertMinutesBefore)
   },
   checkForUpdate: (): Promise<UpdateInfo> => {
     return ipcRenderer.invoke('update:check')

@@ -18,6 +18,10 @@ export interface CalendarSyncState {
   syncedCount: number
   lastSyncedAt: string | null
   error: string | null
+  oauthConfigured: boolean
+  oauthConnected: boolean
+  oauthEmail: string | null
+  oauthSigningIn: boolean
 }
 
 interface SchedulePopoverProps {
@@ -30,6 +34,9 @@ interface SchedulePopoverProps {
   calendarSync: CalendarSyncState
   onSaveCalendarUrl: (url: string) => void
   onSyncCalendarNow: () => void
+  onGoogleSignIn: () => void
+  onCancelGoogleSignIn: () => void
+  onGoogleSignOut: () => void
   onAdd: (item: ScheduleItem) => void
   onUpdate: (item: ScheduleItem) => void
   onAcknowledge: (id: string) => void
@@ -93,6 +100,9 @@ export function SchedulePopover({
   calendarSync,
   onSaveCalendarUrl,
   onSyncCalendarNow,
+  onGoogleSignIn,
+  onCancelGoogleSignIn,
+  onGoogleSignOut,
   onAdd,
   onUpdate,
   onAcknowledge,
@@ -111,6 +121,9 @@ export function SchedulePopover({
   const initial = getInitialParts(now)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [showCalendarPanel, setShowCalendarPanel] = useState(false)
+  const [showIcsSection, setShowIcsSection] = useState(
+    () => Boolean(calendarSync.icsUrl) || !calendarSync.oauthConfigured
+  )
   const [icsDraft, setIcsDraft] = useState(calendarSync.icsUrl)
   useEffect(() => {
     setIcsDraft(calendarSync.icsUrl)
@@ -147,7 +160,7 @@ export function SchedulePopover({
   }
 
   const handleStartEdit = (item: ScheduleItem): void => {
-    if (item.source === 'google-ics') return
+    if (item.source === 'google-ics' || item.source === 'google-oauth') return
     const due = new Date(item.dueAt)
     const parts = getDateParts(Number.isNaN(due.getTime()) ? now : due)
     setEditingId(item.id)
@@ -231,11 +244,13 @@ export function SchedulePopover({
         <div className="popover-header-actions">
           <button
             type="button"
-            className={`mini-btn ${calendarSync.icsUrl ? 'primary' : ''}`}
+            className={`mini-btn ${
+              calendarSync.oauthConnected || calendarSync.icsUrl ? 'primary' : ''
+            }`}
             onClick={() => setShowCalendarPanel((prev) => !prev)}
-            title="구글 캘린더(.ics) 연동 설정"
+            title="구글 캘린더 연동 설정"
           >
-            📆 {calendarSync.icsUrl ? '연동됨' : '캘린더'}
+            📆 {calendarSync.oauthConnected || calendarSync.icsUrl ? '연동됨' : '캘린더'}
           </button>
           <button type="button" className="mini-btn" onClick={onClose} aria-label="닫기">
             ✕
@@ -246,8 +261,8 @@ export function SchedulePopover({
       {showCalendarPanel && (
         <section className="decor-settings" aria-label="구글 캘린더 연동 설정">
           <div className="decor-settings-head">
-            <span>📆 구글 캘린더 (.ics) 연동</span>
-            {calendarSync.icsUrl && (
+            <span>📆 구글 캘린더 연동</span>
+            {(calendarSync.oauthConnected || calendarSync.icsUrl) && (
               <span className="decor-range-badge">
                 {calendarSync.syncing
                   ? '동기화 중...'
@@ -257,52 +272,112 @@ export function SchedulePopover({
               </span>
             )}
           </div>
-          <div className="form-row">
-            <input
-              type="url"
-              className="pixel-input title-input"
-              placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
-              value={icsDraft}
-              onChange={(e) => setIcsDraft(e.target.value)}
-            />
-            <button
-              type="button"
-              className="mini-btn primary"
-              disabled={calendarSync.syncing}
-              onClick={() => onSaveCalendarUrl(icsDraft.trim())}
-            >
-              저장
-            </button>
-          </div>
-          <div className="calendar-sync-actions">
-            {calendarSync.icsUrl && (
-              <>
+
+          <div className="gcal-oauth-box">
+            {calendarSync.oauthConnected ? (
+              <div className="gcal-connected-row">
+                <span className="gcal-account-email" title={calendarSync.oauthEmail ?? '구글 계정'}>
+                  ✅ {calendarSync.oauthEmail ?? '구글 계정 연결됨'}
+                </span>
+                <div className="gcal-account-actions">
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    disabled={calendarSync.syncing}
+                    onClick={onSyncCalendarNow}
+                  >
+                    ↻ 동기화
+                  </button>
+                  <button type="button" className="mini-btn danger" onClick={onGoogleSignOut}>
+                    로그아웃
+                  </button>
+                </div>
+              </div>
+            ) : calendarSync.oauthSigningIn ? (
+              <div className="form-row">
                 <button
                   type="button"
-                  className="mini-btn"
-                  disabled={calendarSync.syncing}
-                  onClick={onSyncCalendarNow}
+                  className="mini-btn primary gcal-signin-btn"
+                  disabled
                 >
-                  ↻ 지금 동기화
+                  브라우저에서 로그인 대기 중...
                 </button>
                 <button
                   type="button"
                   className="mini-btn danger"
-                  onClick={() => {
-                    setIcsDraft('')
-                    onSaveCalendarUrl('')
-                  }}
+                  onClick={onCancelGoogleSignIn}
                 >
-                  연동 해제
+                  취소
                 </button>
-              </>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="mini-btn primary gcal-signin-btn"
+                onClick={onGoogleSignIn}
+              >
+                🔐 구글 계정으로 로그인 (회사/개인 모두 가능)
+              </button>
             )}
           </div>
+
+          <button
+            type="button"
+            className="clear-read-btn gcal-ics-toggle"
+            onClick={() => setShowIcsSection((prev) => !prev)}
+          >
+            {showIcsSection ? '▾ .ics 주소로 직접 연동 접기' : '▸ 또는 .ics 주소로 직접 연동'}
+          </button>
+
+          {showIcsSection && (
+            <>
+              <div className="form-row">
+                <input
+                  type="url"
+                  className="pixel-input title-input"
+                  placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
+                  value={icsDraft}
+                  onChange={(e) => setIcsDraft(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="mini-btn primary"
+                  disabled={calendarSync.syncing}
+                  onClick={() => onSaveCalendarUrl(icsDraft.trim())}
+                >
+                  저장
+                </button>
+              </div>
+              {calendarSync.icsUrl && (
+                <div className="calendar-sync-actions">
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    disabled={calendarSync.syncing}
+                    onClick={onSyncCalendarNow}
+                  >
+                    ↻ 지금 동기화
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn danger"
+                    onClick={() => {
+                      setIcsDraft('')
+                      onSaveCalendarUrl('')
+                    }}
+                  >
+                    .ics 해제
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
           {calendarSync.error ? (
             <p className="feedback-text err">{calendarSync.error}</p>
           ) : (
             <p className="decor-hint">
-              구글 캘린더 설정 → 내 캘린더 → &apos;iCal 형식의 비공개 주소&apos;를 붙여넣으면 10분마다 오늘 일정이 자동 동기화돼요.
+              로그인하면 오늘 회의·일정이 10분마다 자동 동기화돼요. (거절한 회의·종일 일정 제외)
             </p>
           )}
         </section>
@@ -515,7 +590,8 @@ export function SchedulePopover({
               sorted.map((item) => {
                 const isImminent = imminentIds.has(item.id)
                 const isEditing = editingId === item.id
-                const isSynced = item.source === 'google-ics'
+                const isSynced =
+                  item.source === 'google-ics' || item.source === 'google-oauth'
                 const isAcked = isScheduleAcknowledgedForDay(item, now)
                 const dueDate = resolveEffectiveDueAt(item, now) ?? new Date(item.dueAt)
                 const labelMeta = getScheduleLabelMeta(item.label)

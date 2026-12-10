@@ -22,10 +22,15 @@ import type {
   UpdateInfo
 } from '@shared/types'
 import {
+  explainCalendarHttpError,
+  normalizeCalendarIcsUrl
+} from '@shared/googleCalendar'
+import {
   GITHUB_RELEASES_API_URL,
   GITHUB_RELEASES_PAGE_URL,
   isNewerVersion
 } from '@shared/versionCheck'
+import { GoogleCalendarAuth } from './googleCalendarAuth'
 import { MailboxStore } from './mailboxStore'
 import { ScheduleStore } from './scheduleStore'
 import { SettingsStore } from './settingsStore'
@@ -36,6 +41,7 @@ let tray: Tray | null = null
 let scheduleStore: ScheduleStore | null = null
 let mailboxStore: MailboxStore | null = null
 let settingsStore: SettingsStore | null = null
+let googleCalendarAuth: GoogleCalendarAuth | null = null
 let alwaysOnTopEnabled = true
 let keepOnTopTimer: NodeJS.Timeout | null = null
 
@@ -578,20 +584,57 @@ function registerIpc(): void {
     }
   })
 
+  ipcMain.handle('gcal:status', () => {
+    return (
+      googleCalendarAuth?.getStatus() ?? {
+        configured: false,
+        connected: false,
+        email: null
+      }
+    )
+  })
+
+  ipcMain.handle('gcal:signin', async () => {
+    if (!googleCalendarAuth) {
+      return { ok: false, error: '인증 모듈이 초기화되지 않았어요' }
+    }
+    return googleCalendarAuth.signIn()
+  })
+
+  ipcMain.on('gcal:cancel-signin', () => {
+    googleCalendarAuth?.cancelSignIn()
+  })
+
+  ipcMain.handle('gcal:signout', async () => {
+    if (!googleCalendarAuth) {
+      return { configured: false, connected: false, email: null }
+    }
+    return googleCalendarAuth.signOut()
+  })
+
+  ipcMain.handle('gcal:events', async (_event, alertMinutesBefore: number) => {
+    if (!googleCalendarAuth) {
+      return { ok: false, error: '인증 모듈이 초기화되지 않았어요' }
+    }
+    return googleCalendarAuth.fetchTodayEvents(
+      typeof alertMinutesBefore === 'number' && alertMinutesBefore >= 1 ? alertMinutesBefore : 10
+    )
+  })
+
   ipcMain.handle(
     'calendar:fetch-ics',
     async (_event, rawUrl: string): Promise<{ ok: boolean; icsText?: string; error?: string }> => {
-      const trimmed = String(rawUrl ?? '').trim()
-      if (!/^https?:\/\//i.test(trimmed)) {
+      const normalized = normalizeCalendarIcsUrl(rawUrl)
+      if (!/^https?:\/\//i.test(normalized)) {
         return { ok: false, error: 'https:// 로 시작하는 캘린더(.ics) 주소를 입력해 주세요' }
       }
       try {
         const controller = new AbortController()
         const timer = setTimeout(() => controller.abort(), 10_000)
-        const res = await fetch(trimmed, { signal: controller.signal })
+        const res = await fetch(normalized, { signal: controller.signal })
         clearTimeout(timer)
         if (!res.ok) {
-          return { ok: false, error: `캘린더를 불러올 수 없어요 (HTTP ${res.status})` }
+          return { ok: false, error: explainCalendarHttpError(normalized, res.status) }
         }
         const text = await res.text()
         if (text.length > 5 * 1024 * 1024) {
@@ -621,6 +664,7 @@ if (!gotLock) {
     scheduleStore = new ScheduleStore(userDataDir)
     mailboxStore = new MailboxStore(userDataDir)
     settingsStore = new SettingsStore(userDataDir)
+    googleCalendarAuth = new GoogleCalendarAuth(userDataDir)
 
     const initialSettings = settingsStore.read()
     if (!initialSettings.autoLaunchInitialized) {
@@ -665,6 +709,7 @@ if (!gotLock) {
 }
 
 app.on('will-quit', () => {
+  googleCalendarAuth?.dispose()
   globalShortcut.unregisterAll()
 })
 

@@ -20,8 +20,8 @@ export interface ScheduleItem {
   acknowledged?: boolean
   /** Local YYYY-MM-DD day when a recurring schedule was last acknowledged */
   acknowledgedDay?: string
-  /** 'google-ics' for read-only synced external calendar events */
-  source?: 'local' | 'google-ics'
+  /** 'google-ics' or 'google-oauth' for read-only synced external calendar events */
+  source?: 'local' | 'google-ics' | 'google-oauth'
 }
 
 export interface TodoItem {
@@ -200,6 +200,12 @@ export interface UpdateInfo {
   releaseUrl: string
 }
 
+export interface GoogleAuthStatus {
+  configured: boolean
+  connected: boolean
+  email: string | null
+}
+
 export interface TinyTreeBridge {
   setIgnoreMouseEvents: (ignore: boolean) => void
   moveOverlayBy: (dx: number, dy: number) => void
@@ -222,6 +228,13 @@ export interface TinyTreeBridge {
   getAutoLaunch: () => Promise<boolean>
   setAutoLaunch: (enabled: boolean) => Promise<boolean>
   fetchCalendarIcs: (url: string) => Promise<{ ok: boolean; icsText?: string; error?: string }>
+  getGoogleAuthStatus: () => Promise<GoogleAuthStatus>
+  signInGoogleCalendar: () => Promise<{ ok: boolean; status?: GoogleAuthStatus; error?: string }>
+  cancelGoogleSignIn: () => void
+  signOutGoogleCalendar: () => Promise<GoogleAuthStatus>
+  fetchGoogleCalendarEvents: (
+    alertMinutesBefore: number
+  ) => Promise<{ ok: boolean; items?: ScheduleItem[]; authExpired?: boolean; error?: string }>
   checkForUpdate: () => Promise<UpdateInfo>
   openExternalUrl: (url: string) => void
   getPlatform: () => string
