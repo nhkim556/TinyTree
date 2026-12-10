@@ -1480,24 +1480,32 @@ export function App() {
             onMouseLeave={leaveInteractiveUi}
           >
             {isElectron && (
-              <>
-                <button
-                  type="button"
-                  className="ctrl-pill drag-handle"
-                  onMouseDown={handleDragStart}
-                  title="드래그하여 위치 이동"
+              <button
+                type="button"
+                className="ctrl-pill drag-handle"
+                onMouseDown={handleDragStart}
+                title="드래그하여 위치 이동"
+                aria-label="드래그하여 위치 이동"
+              >
+                <svg
+                  className="move-icon"
+                  viewBox="0 0 16 16"
+                  width="12"
+                  height="12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
                 >
-                  ⋮⋮
-                </button>
-                <button
-                  type="button"
-                  className="ctrl-pill"
-                  onClick={() => window.tinytree?.moveToNextDisplay()}
-                  title="다음 모니터로 이동 (듀얼 모니터)"
-                >
-                  🖥
-                </button>
-              </>
+                  <path d="M8 1.5v13M1.5 8h13" />
+                  <path d="M5.7 3.8 8 1.5l2.3 2.3" />
+                  <path d="M5.7 12.2 8 14.5l2.3-2.3" />
+                  <path d="M3.8 5.7 1.5 8l2.3 2.3" />
+                  <path d="M12.2 5.7 14.5 8l-2.3 2.3" />
+                </svg>
+              </button>
             )}
             <button
               type="button"
