@@ -1,6 +1,8 @@
+import { useState, type FormEvent } from 'react'
 import { computeDdayLabel } from '@shared/timeEngine'
 import type {
   DdayConfig,
+  DdayItem,
   DecorSchedule,
   DisplaySettings,
   OverlayOpacity,
@@ -82,7 +84,75 @@ export function DecorSchedulePopover({
   const startTotalMin = decorSchedule.startHour * 60 + decorSchedule.startMinute
   const endTotalMin = decorSchedule.endHour * 60 + decorSchedule.endMinute
   const pct = Math.round(decorationProgress * 100)
-  const ddayInfo = computeDdayLabel(now, dday.targetDate)
+
+  const ddayItems: DdayItem[] =
+    Array.isArray(dday.items) && dday.items.length > 0
+      ? dday.items
+      : dday.targetDate
+        ? [{ id: dday.pinnedId ?? 'dday-default', title: dday.title || 'D-Day', targetDate: dday.targetDate }]
+        : []
+  const pinnedItem = ddayItems.find((it) => it.id === dday.pinnedId) ?? ddayItems[0] ?? null
+  const ddayInfo = pinnedItem ? computeDdayLabel(now, pinnedItem.targetDate) : null
+
+  const defaultNewDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`
+  const [newDdayTitle, setNewDdayTitle] = useState('')
+  const [newDdayDate, setNewDdayDate] = useState(defaultNewDate)
+
+  const commitDdayList = (nextItems: DdayItem[], nextPinnedId?: string): void => {
+    const pinned =
+      nextItems.find((it) => it.id === nextPinnedId) ??
+      nextItems.find((it) => it.id === dday.pinnedId) ??
+      nextItems[0]
+    onUpdateDday({
+      enabled: dday.enabled,
+      title: pinned?.title ?? 'D-Day',
+      targetDate: pinned?.targetDate ?? '',
+      items: nextItems,
+      pinnedId: pinned?.id
+    })
+  }
+
+  const handleAddDday = (e: FormEvent): void => {
+    e.preventDefault()
+    const cleanTitle = newDdayTitle.trim().slice(0, 14)
+    if (!cleanTitle || !/^\d{4}-\d{2}-\d{2}$/.test(newDdayDate)) return
+    const item: DdayItem = {
+      id: `dday-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      title: cleanTitle,
+      targetDate: newDdayDate
+    }
+    const nextItems = [...ddayItems, item].slice(0, 10)
+    commitDdayList(nextItems, item.id)
+    setNewDdayTitle('')
+  }
+
+  const handleQuickPresetDday = (presetTitle: string, presetDate: string): void => {
+    const existing = ddayItems.find(
+      (it) => it.title === presetTitle && it.targetDate === presetDate
+    )
+    if (existing) {
+      commitDdayList(ddayItems, existing.id)
+      return
+    }
+    const item: DdayItem = {
+      id: `dday-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      title: presetTitle,
+      targetDate: presetDate
+    }
+    const nextItems = [...ddayItems, item].slice(0, 10)
+    commitDdayList(nextItems, item.id)
+  }
+
+  const handlePinDday = (id: string): void => {
+    commitDdayList(ddayItems, id)
+  }
+
+  const handleDeleteDday = (id: string): void => {
+    const nextItems = ddayItems.filter((it) => it.id !== id)
+    commitDdayList(nextItems, dday.pinnedId === id ? nextItems[0]?.id : dday.pinnedId)
+  }
 
   const handleStartChange = (nextStartMin: number): void => {
     const safeEndMin = Math.max(nextStartMin + 30, endTotalMin)
@@ -190,62 +260,88 @@ export function DecorSchedulePopover({
                 checked={dday.enabled}
                 onChange={(e) => onUpdateDday({ ...dday, enabled: e.target.checked })}
               />
-              <span>🗓️ D-Day 배지 표시</span>
+              <span>🗓️ D-Day 배지 ({ddayItems.length})</span>
             </label>
             {dday.enabled && ddayInfo && (
-              <span className="decor-range-badge">{ddayInfo.badgeText}</span>
+              <span className="decor-range-badge">
+                {pinnedItem?.title} {ddayInfo.badgeText}
+              </span>
             )}
           </div>
           {dday.enabled && (
             <>
-              <div className="form-row">
+              <form className="form-row" onSubmit={handleAddDday}>
                 <input
                   type="text"
                   className="pixel-input title-input"
-                  placeholder="예: 크리스마스, 시험, 휴가"
+                  placeholder="제목 (예: 시험, 휴가)"
                   maxLength={14}
-                  value={dday.title}
-                  onChange={(e) => onUpdateDday({ ...dday, title: e.target.value })}
+                  value={newDdayTitle}
+                  onChange={(e) => setNewDdayTitle(e.target.value)}
                 />
                 <input
                   type="date"
                   className="pixel-input dday-date-input"
-                  value={dday.targetDate}
+                  value={newDdayDate}
                   onChange={(e) => {
-                    if (e.target.value) {
-                      onUpdateDday({ ...dday, targetDate: e.target.value })
-                    }
+                    if (e.target.value) setNewDdayDate(e.target.value)
                   }}
                 />
-              </div>
+                <button type="submit" className="mini-btn primary">
+                  추가
+                </button>
+              </form>
               <div className="preset-row">
                 <button
                   type="button"
                   className="mini-btn"
-                  onClick={() =>
-                    onUpdateDday({
-                      enabled: true,
-                      title: '크리스마스',
-                      targetDate: `${now.getFullYear()}-12-25`
-                    })
-                  }
+                  onClick={() => handleQuickPresetDday('크리스마스', `${now.getFullYear()}-12-25`)}
                 >
-                  🎄 크리스마스
+                  +🎄 크리스마스
                 </button>
                 <button
                   type="button"
                   className="mini-btn"
-                  onClick={() =>
-                    onUpdateDday({
-                      enabled: true,
-                      title: '새해',
-                      targetDate: `${now.getFullYear() + 1}-01-01`
-                    })
-                  }
+                  onClick={() => handleQuickPresetDday('새해', `${now.getFullYear() + 1}-01-01`)}
                 >
-                  🎍 새해
+                  +🎍 새해
                 </button>
               </div>
+              {ddayItems.length > 0 && (
+                <ul className="dday-list">
+                  {ddayItems.map((item) => {
+                    const info = computeDdayLabel(now, item.targetDate)
+                    const isPinned = pinnedItem?.id === item.id
+                    return (
+                      <li key={item.id} className={`dday-row ${isPinned ? 'pinned' : ''}`}>
+                        <span className="dday-row-info">
+                          <strong>{item.title}</strong>
+                          <small>{item.targetDate}</small>
+                        </span>
+                        <span className="dday-row-actions">
+                          {info && <span className="dday-row-badge">{info.badgeText}</span>}
+                          <button
+                            type="button"
+                            className={`mini-btn ${isPinned ? 'primary' : ''}`}
+                            onClick={() => handlePinDday(item.id)}
+                            title="화면 상단 대표 배지로 표시"
+                          >
+                            {isPinned ? '📌 대표' : '대표'}
+                          </button>
+                          <button
+                            type="button"
+                            className="mini-btn danger"
+                            onClick={() => handleDeleteDday(item.id)}
+                            aria-label="D-Day 삭제"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
             </>
           )}
         </section>

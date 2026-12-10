@@ -31,11 +31,22 @@ export interface TodoItem {
   createdAt: string
 }
 
-export interface DdayConfig {
-  enabled: boolean
+export interface DdayItem {
+  id: string
   title: string
   /** YYYY-MM-DD local target date */
   targetDate: string
+}
+
+export interface DdayConfig {
+  enabled: boolean
+  title: string
+  /** YYYY-MM-DD local target date (currently pinned/displayed D-Day) */
+  targetDate: string
+  /** All saved D-Days (supports adding, pinning, and deleting multiple D-Days) */
+  items?: DdayItem[]
+  /** ID of the currently pinned D-Day shown on the overlay badge */
+  pinnedId?: string
 }
 
 export interface WellnessConfig {

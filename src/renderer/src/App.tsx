@@ -42,6 +42,7 @@ import {
   type CalendarSyncState,
   type ClockPopoverTab
 } from './components/SchedulePopover'
+import { TodoPopover } from './components/TodoPopover'
 import { useMailbox } from './hooks/useMailbox'
 import { usePomodoro } from './hooks/usePomodoro'
 import {
@@ -75,7 +76,9 @@ const DEFAULT_DECOR_SCHEDULE: DecorSchedule = {
 const DEFAULT_DDAY: DdayConfig = {
   enabled: true,
   title: '크리스마스',
-  targetDate: '2026-12-25'
+  targetDate: '2026-12-25',
+  items: [{ id: 'dday-default', title: '크리스마스', targetDate: '2026-12-25' }],
+  pinnedId: 'dday-default'
 }
 
 const DEFAULT_WELLNESS: WellnessConfig = {
@@ -96,7 +99,7 @@ const WELLNESS_MESSAGES = [
   '🌿 잠깐 일어나서 가볍게 기지개 쭉!'
 ] as const
 
-type ActivePanel = 'none' | 'schedules' | 'mailbox' | 'decor'
+type ActivePanel = 'none' | 'schedules' | 'mailbox' | 'decor' | 'todos'
 
 function loadLocalSchedules(): ScheduleItem[] {
   try {
@@ -125,15 +128,28 @@ function loadLocalDday(): DdayConfig {
     const raw = window.localStorage.getItem(LOCAL_DDAY_KEY)
     if (!raw) return DEFAULT_DDAY
     const parsed = JSON.parse(raw) as Partial<DdayConfig>
-    if (
-      typeof parsed.enabled === 'boolean' &&
-      typeof parsed.title === 'string' &&
-      typeof parsed.targetDate === 'string'
-    ) {
+    if (typeof parsed.enabled === 'boolean') {
+      const items = Array.isArray(parsed.items)
+        ? parsed.items.filter(
+            (it) =>
+              Boolean(it) &&
+              typeof it.id === 'string' &&
+              typeof it.title === 'string' &&
+              typeof it.targetDate === 'string' &&
+              /^\d{4}-\d{2}-\d{2}$/.test(it.targetDate)
+          )
+        : typeof parsed.title === 'string' &&
+            typeof parsed.targetDate === 'string' &&
+            /^\d{4}-\d{2}-\d{2}$/.test(parsed.targetDate)
+          ? [{ id: 'dday-default', title: parsed.title, targetDate: parsed.targetDate }]
+          : []
+      const pinned = items.find((it) => it.id === parsed.pinnedId) ?? items[0]
       return {
         enabled: parsed.enabled,
-        title: parsed.title,
-        targetDate: parsed.targetDate
+        title: pinned?.title ?? parsed.title ?? DEFAULT_DDAY.title,
+        targetDate: pinned?.targetDate ?? parsed.targetDate ?? '',
+        items,
+        pinnedId: pinned?.id
       }
     }
   } catch {
@@ -919,6 +935,9 @@ export function App() {
     }
   }, [activePanel, setClickThrough, showOnboarding])
 
+  const todoPendingCount = useMemo(() => todos.filter((t) => !t.done).length, [todos])
+  const todoTotalCount = todos.length
+
   // Animation loop delegated cleanly to the active ThemePack
   useEffect(() => {
     if (isCollapsed) return
@@ -940,6 +959,8 @@ export function App() {
           elapsedMs,
           hoverZone,
           unreadLetterCount: mailbox.unreadCount,
+          todoPendingCount,
+          todoTotalCount,
           weatherAlpha
         })
       }
@@ -948,7 +969,15 @@ export function App() {
 
     rafId = window.requestAnimationFrame(loop)
     return () => window.cancelAnimationFrame(rafId)
-  }, [hoverZone, isCollapsed, mailbox.unreadCount, renderSnapshot, themePack])
+  }, [
+    hoverZone,
+    isCollapsed,
+    mailbox.unreadCount,
+    renderSnapshot,
+    themePack,
+    todoPendingCount,
+    todoTotalCount
+  ])
 
   const cancelHideTimer = useCallback(() => {
     if (hideTimerRef.current !== null) {
@@ -1019,7 +1048,9 @@ export function App() {
   }
 
   const handleCanvasClick = (): void => {
-    if (hoverZone === 'mailbox') {
+    if (hoverZone === 'board') {
+      togglePanel('todos')
+    } else if (hoverZone === 'mailbox') {
       togglePanel('mailbox')
     } else if (hoverZone === 'clock') {
       togglePanel('schedules')
@@ -1090,6 +1121,15 @@ export function App() {
         action: () => setWellnessNudge(null)
       }
     }
+    if (hoverZone === 'board') {
+      const status =
+        todoTotalCount === 0
+          ? '오늘의 할 일 적기'
+          : todoPendingCount === 0
+            ? '오늘 할 일 모두 완료! ✨'
+            : `남은 할 일 ${todoPendingCount}개`
+      return { kind: 'hint' as const, text: `📋 할 일 게시판 · ${status}` }
+    }
     if (hoverZone === 'mailbox') {
       return { kind: 'hint' as const, text: '📮 우체통 열기 / 편지 쓰기' }
     }
@@ -1137,6 +1177,8 @@ export function App() {
     snapshot.decorationProgress,
     snapshot.elvesWorking,
     themePack,
+    todoPendingCount,
+    todoTotalCount,
     urgentItem,
     wellnessNudge
   ])
@@ -1151,7 +1193,10 @@ export function App() {
   )
 
   const isCanvasClickable =
-    hoverZone === 'mailbox' || hoverZone === 'clock' || hoverZone === 'tree'
+    hoverZone === 'board' ||
+    hoverZone === 'mailbox' ||
+    hoverZone === 'clock' ||
+    hoverZone === 'tree'
 
   if (isCollapsed) {
     const reopenLabel = display.dndEnabled
@@ -1252,13 +1297,23 @@ export function App() {
           />
         )}
 
+        {activePanel === 'todos' && (
+          <TodoPopover
+            todos={todos}
+            onAddTodo={handleAddTodo}
+            onToggleTodo={handleToggleTodo}
+            onDeleteTodo={handleDeleteTodo}
+            onClearDoneTodos={handleClearDoneTodos}
+            onClose={() => setActivePanel('none')}
+          />
+        )}
+
         {activePanel === 'schedules' && (
           <SchedulePopover
             now={now}
             initialTab={scheduleTab}
             schedules={allSchedules}
             imminentIds={imminentIds}
-            todos={todos}
             pomodoro={pomodoro}
             calendarSync={calendarSyncState}
             onSaveCalendarUrl={saveCalendarUrl}
@@ -1270,10 +1325,6 @@ export function App() {
             onUpdate={handleUpdateSchedule}
             onAcknowledge={handleAcknowledge}
             onDelete={handleDeleteSchedule}
-            onAddTodo={handleAddTodo}
-            onToggleTodo={handleToggleTodo}
-            onDeleteTodo={handleDeleteTodo}
-            onClearDoneTodos={handleClearDoneTodos}
             onClose={() => setActivePanel('none')}
           />
         )}
@@ -1320,8 +1371,21 @@ export function App() {
 
           {/* Subtle D-Day pill perched cleanly on the top-left */}
           {!display.dndEnabled && dday.enabled && activePanel !== 'decor' && (() => {
-            const info = computeDdayLabel(now, dday.targetDate)
+            const allDdays =
+              Array.isArray(dday.items) && dday.items.length > 0
+                ? dday.items
+                : dday.targetDate
+                  ? [{ id: 'dday-default', title: dday.title, targetDate: dday.targetDate }]
+                  : []
+            const pinned = allDdays.find((it) => it.id === dday.pinnedId) ?? allDdays[0]
+            if (!pinned) return null
+            const info = computeDdayLabel(now, pinned.targetDate)
             if (!info) return null
+            const extraCount = Math.max(0, allDdays.length - 1)
+            const tooltipLines = allDdays.map((it) => {
+              const li = computeDdayLabel(now, it.targetDate)
+              return `${it.title} ${li ? li.badgeText : it.targetDate}`
+            })
             return (
               <button
                 type="button"
@@ -1329,10 +1393,11 @@ export function App() {
                 onClick={() => togglePanel('decor')}
                 onMouseEnter={enterInteractiveUi}
                 onMouseLeave={leaveInteractiveUi}
-                title={`${dday.title} (${dday.targetDate}) — 클릭해서 D-Day 수정`}
+                title={`${tooltipLines.join(' · ')} — 클릭해서 D-Day 추가/관리`}
               >
-                <span>{dday.title}</span>
+                <span>{pinned.title}</span>
                 <span className="dday-pill-count">{info.badgeText}</span>
+                {extraCount > 0 && <span className="dday-pill-extra">+{extraCount}</span>}
               </button>
             )
           })()}
@@ -1451,6 +1516,14 @@ export function App() {
               title="우체통 열기"
             >
               📮 {mailbox.unreadCount > 0 ? mailbox.unreadCount : ''}
+            </button>
+            <button
+              type="button"
+              className={`ctrl-pill ${activePanel === 'todos' ? 'active' : ''}`}
+              onClick={() => togglePanel('todos')}
+              title="할 일 게시판 열기"
+            >
+              📋 {todoPendingCount > 0 ? todoPendingCount : ''}
             </button>
             <button
               type="button"

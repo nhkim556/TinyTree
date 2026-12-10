@@ -6,10 +6,10 @@ import {
   isScheduleAcknowledgedForDay,
   resolveEffectiveDueAt
 } from '@shared/timeEngine'
-import type { ScheduleItem, ScheduleLabel, ScheduleRepeat, TodoItem } from '@shared/types'
+import type { ScheduleItem, ScheduleLabel, ScheduleRepeat } from '@shared/types'
 import type { UsePomodoroResult } from '../hooks/usePomodoro'
 
-export type ClockPopoverTab = 'schedules' | 'todos' | 'pomodoro'
+export type ClockPopoverTab = 'schedules' | 'pomodoro'
 
 export interface CalendarSyncState {
   icsUrl: string
@@ -29,7 +29,6 @@ interface SchedulePopoverProps {
   initialTab?: ClockPopoverTab
   schedules: ScheduleItem[]
   imminentIds: Set<string>
-  todos: TodoItem[]
   pomodoro: UsePomodoroResult
   calendarSync: CalendarSyncState
   onSaveCalendarUrl: (url: string) => void
@@ -41,10 +40,6 @@ interface SchedulePopoverProps {
   onUpdate: (item: ScheduleItem) => void
   onAcknowledge: (id: string) => void
   onDelete: (id: string) => void
-  onAddTodo: (text: string) => void
-  onToggleTodo: (id: string) => void
-  onDeleteTodo: (id: string) => void
-  onClearDoneTodos: () => void
   onClose: () => void
 }
 
@@ -95,7 +90,6 @@ export function SchedulePopover({
   initialTab = 'schedules',
   schedules,
   imminentIds,
-  todos,
   pomodoro,
   calendarSync,
   onSaveCalendarUrl,
@@ -107,10 +101,6 @@ export function SchedulePopover({
   onUpdate,
   onAcknowledge,
   onDelete,
-  onAddTodo,
-  onToggleTodo,
-  onDeleteTodo,
-  onClearDoneTodos,
   onClose
 }: SchedulePopoverProps) {
   const [tab, setTab] = useState<ClockPopoverTab>(initialTab)
@@ -138,8 +128,6 @@ export function SchedulePopover({
   const [timePicked, setTimePicked] = useState(false)
   const [showTimePicker, setShowTimePicker] = useState(false)
   const [alertMinutesBefore, setAlertMinutesBefore] = useState(10)
-
-  const [todoDraft, setTodoDraft] = useState('')
 
   const formattedSelectedTime = `${meridiem === 'AM' ? '오전' : '오후'} ${hour12}:${String(
     minute
@@ -216,31 +204,21 @@ export function SchedulePopover({
     setShowTimePicker(false)
   }
 
-  const handleAddTodoSubmit = (e: FormEvent): void => {
-    e.preventDefault()
-    const trimmed = todoDraft.trim()
-    if (!trimmed) return
-    onAddTodo(trimmed)
-    setTodoDraft('')
-  }
-
   const sorted = [...schedules].sort((a, b) => {
     const da = (resolveEffectiveDueAt(a, now) ?? new Date(a.dueAt)).getTime()
     const db = (resolveEffectiveDueAt(b, now) ?? new Date(b.dueAt)).getTime()
     return da - db
   })
 
-  const doneTodoCount = todos.filter((t) => t.done).length
-  const remainingTodoCount = todos.length - doneTodoCount
   const timerProgress =
     pomodoro.totalSeconds > 0
       ? Math.min(1, Math.max(0, 1 - pomodoro.remainingSeconds / pomodoro.totalSeconds))
       : 0
 
   return (
-    <aside className="popover-panel" aria-label="TinyTree 일정, 할 일 및 집중 타이머">
+    <aside className="popover-panel" aria-label="TinyTree 일정 및 집중 타이머">
       <header className="popover-header">
-        <span className="popover-title">🕰️ 일정 · 할 일 · 집중</span>
+        <span className="popover-title">🕰️ 일정 · 집중 타이머</span>
         <div className="popover-header-actions">
           <button
             type="button"
@@ -390,13 +368,6 @@ export function SchedulePopover({
           onClick={() => setTab('schedules')}
         >
           📅 일정 ({schedules.length})
-        </button>
-        <button
-          type="button"
-          className={`mini-btn tab-btn ${tab === 'todos' ? 'primary' : ''}`}
-          onClick={() => setTab('todos')}
-        >
-          ✅ 할 일 {remainingTodoCount > 0 ? `(${remainingTodoCount})` : ''}
         </button>
         <button
           type="button"
@@ -675,67 +646,6 @@ export function SchedulePopover({
             )}
           </ul>
         </>
-      ) : tab === 'todos' ? (
-        <section className="todo-panel" aria-label="오늘의 할 일">
-          <form className="form-row" onSubmit={handleAddTodoSubmit}>
-            <input
-              type="text"
-              className="pixel-input title-input"
-              placeholder="오늘 끝낼 일 (예: 보고서 초안, 영단어 1강)"
-              value={todoDraft}
-              maxLength={40}
-              onChange={(e) => setTodoDraft(e.target.value)}
-            />
-            <button type="submit" className="mini-btn primary">
-              추가
-            </button>
-          </form>
-
-          {todos.length > 0 && (
-            <div className="todo-summary-bar">
-              <span className="decor-range-badge">
-                완료 {doneTodoCount}/{todos.length}
-              </span>
-              {doneTodoCount > 0 && (
-                <button type="button" className="clear-read-btn" onClick={onClearDoneTodos}>
-                  완료 항목 정리
-                </button>
-              )}
-            </div>
-          )}
-
-          <ul className="schedule-list mailbox-list">
-            {todos.length === 0 ? (
-              <li className="schedule-empty">
-                시간 정해두지 않은 할 일을 적어두세요. 완료 체크할 때마다 트리 위에서 축하 불꽃이 터져요! ✨
-              </li>
-            ) : (
-              todos.map((todo) => (
-                <li
-                  key={todo.id}
-                  className={`schedule-item todo-row ${todo.done ? 'done' : ''}`}
-                >
-                  <label className="todo-check-label">
-                    <input
-                      type="checkbox"
-                      checked={todo.done}
-                      onChange={() => onToggleTodo(todo.id)}
-                    />
-                    <span className={`todo-text ${todo.done ? 'checked' : ''}`}>{todo.text}</span>
-                  </label>
-                  <button
-                    type="button"
-                    className="mini-btn danger"
-                    onClick={() => onDeleteTodo(todo.id)}
-                    aria-label="할 일 삭제"
-                  >
-                    ×
-                  </button>
-                </li>
-              ))
-            )}
-          </ul>
-        </section>
       ) : (
         <section className="pomodoro-panel" aria-label="무음 집중 타이머">
           <div className="pomo-preset-grid">

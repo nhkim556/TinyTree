@@ -2,6 +2,7 @@ import type { SceneSnapshot } from '@shared/types'
 import { drawSprite, type Palette, type SpriteGrid } from '../pixelArt/sprites'
 import { drawScheduleFireworks } from './fireworks'
 import { drawSharedMailbox } from './mailboxRenderer'
+import { drawNoticeBoard, isNoticeBoardHit } from './noticeBoard'
 import { drawStreetlampClock, isStreetlampClockHit } from './streetlampClock'
 import {
   PIXEL_HEIGHT,
@@ -499,7 +500,17 @@ export const springTheme: ThemePack = {
     preset17Label: '17:00 🐱',
     preset22Label: '22:00 🏮'
   },
-  render({ ctx, snapshot, particles, elapsedMs, hoverZone, unreadLetterCount, weatherAlpha }: ThemeRenderArgs) {
+  render({
+    ctx,
+    snapshot,
+    particles,
+    elapsedMs,
+    hoverZone,
+    unreadLetterCount,
+    todoPendingCount,
+    todoTotalCount,
+    weatherAlpha
+  }: ThemeRenderArgs) {
     ctx.imageSmoothingEnabled = false
     ctx.clearRect(0, 0, PIXEL_WIDTH, PIXEL_HEIGHT)
 
@@ -508,6 +519,15 @@ export const springTheme: ThemePack = {
     if (snapshot.lightMode === 'urgent-blink' || celebrating) {
       drawScheduleFireworks(ctx, elapsedMs)
     }
+
+    drawNoticeBoard(
+      ctx,
+      hoverZone === 'board',
+      elapsedMs,
+      'spring',
+      todoPendingCount,
+      todoTotalCount
+    )
 
     // Left Bunny (dances & wiggles joyfully during completion celebration!)
     const bunnyWiggleX = celebrating ? Math.round(Math.sin(elapsedMs / 130) * 1.6) : 0
@@ -561,6 +581,7 @@ export const springTheme: ThemePack = {
     drawPetals(ctx, particles, snapshot.snowIntensity, weatherAlpha, elapsedMs)
   },
   getHoverZone(pixelX: number, pixelY: number, rareVisitorPresent: boolean): HoverZone {
+    if (isNoticeBoardHit(pixelX, pixelY)) return 'board'
     if (pixelX >= 24 && pixelX <= 40 && pixelY >= 84 && pixelY <= 116) return 'mailbox'
     if (isStreetlampClockHit(pixelX, pixelY) && !(pixelX <= 141 && pixelY >= 94)) return 'clock'
     if (rareVisitorPresent && pixelX >= 32 && pixelX <= 56 && pixelY >= 92 && pixelY <= 116) {

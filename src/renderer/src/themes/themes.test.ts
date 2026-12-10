@@ -23,6 +23,7 @@ describe('ThemePack & weather harness invariants', () => {
       expect(pack.getHoverZone(80, 60, false)).toBe('tree')
       expect(pack.getHoverZone(32, 100, false)).toBe('mailbox')
       expect(pack.getHoverZone(146, 72, false)).toBe('clock')
+      expect(pack.getHoverZone(15, 68, false)).toBe('board')
       expect(pack.getHoverZone(4, 4, false)).toBe('none')
     }
   })

@@ -1,12 +1,18 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { DEFAULT_CONFIG } from '@shared/timeEngine'
-import type { AppSettings, TodoItem } from '@shared/types'
+import type { AppSettings, DdayItem, TodoItem } from '@shared/types'
 
 const MAX_DISMISSED_IDS = 200
 const MAX_TODOS = 20
+const MAX_DDAYS = 10
 
 export function createDefaultSettings(): AppSettings {
+  const defaultDdayItem: DdayItem = {
+    id: 'dday-default',
+    title: '크리스마스',
+    targetDate: '2026-12-25'
+  }
   return {
     themePref: 'xmas',
     decorSchedule: {
@@ -25,8 +31,10 @@ export function createDefaultSettings(): AppSettings {
     todos: [],
     dday: {
       enabled: true,
-      title: '크리스마스',
-      targetDate: '2026-12-25'
+      title: defaultDdayItem.title,
+      targetDate: defaultDdayItem.targetDate,
+      items: [defaultDdayItem],
+      pinnedId: defaultDdayItem.id
     },
     wellness: {
       enabled: true,
@@ -98,18 +106,59 @@ function sanitizeSettings(raw: Partial<AppSettings>): AppSettings {
     : []
 
   const dd = raw.dday
-  const dday =
-    dd &&
-    typeof dd.enabled === 'boolean' &&
-    typeof dd.title === 'string' &&
-    typeof dd.targetDate === 'string' &&
-    /^\d{4}-\d{2}-\d{2}$/.test(dd.targetDate)
-      ? {
-          enabled: dd.enabled,
-          title: dd.title.trim().slice(0, 16) || 'D-Day',
-          targetDate: dd.targetDate
-        }
-      : defaults.dday
+  let dday = defaults.dday
+  if (dd && typeof dd.enabled === 'boolean') {
+    const hasExplicitList = Array.isArray(dd.items)
+    const cleanItems: DdayItem[] = hasExplicitList
+      ? dd.items!
+          .filter(
+            (item): item is DdayItem =>
+              Boolean(item) &&
+              typeof item.id === 'string' &&
+              typeof item.title === 'string' &&
+              typeof item.targetDate === 'string' &&
+              /^\d{4}-\d{2}-\d{2}$/.test(item.targetDate)
+          )
+          .slice(0, MAX_DDAYS)
+          .map((item) => ({
+            id: item.id,
+            title: item.title.trim().slice(0, 16) || 'D-Day',
+            targetDate: item.targetDate
+          }))
+      : []
+
+    if (
+      !hasExplicitList &&
+      typeof dd.title === 'string' &&
+      typeof dd.targetDate === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(dd.targetDate)
+    ) {
+      cleanItems.push({
+        id: 'dday-default',
+        title: dd.title.trim().slice(0, 16) || 'D-Day',
+        targetDate: dd.targetDate
+      })
+    }
+
+    if (cleanItems.length > 0) {
+      const pinned = cleanItems.find((item) => item.id === dd.pinnedId) ?? cleanItems[0]
+      dday = {
+        enabled: dd.enabled,
+        title: pinned.title,
+        targetDate: pinned.targetDate,
+        items: cleanItems,
+        pinnedId: pinned.id
+      }
+    } else if (hasExplicitList) {
+      dday = {
+        enabled: dd.enabled,
+        title: '',
+        targetDate: '',
+        items: [],
+        pinnedId: undefined
+      }
+    }
+  }
 
   const wl = raw.wellness
   const wellness =

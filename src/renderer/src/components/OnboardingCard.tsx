@@ -28,7 +28,10 @@ export function OnboardingCard({
           <strong>🎄 트리 클릭</strong> — 꾸미기 시간 · D-Day · 물/스트레칭 · 투명도/크기
         </li>
         <li>
-          <strong>🕰️ 가로등 클릭</strong> — 일정 · 구글 캘린더 · 🍅 집중 타이머 · ✅ 할 일
+          <strong>📋 게시판 클릭</strong> — 오늘의 할 일 메모 & 완료 체크
+        </li>
+        <li>
+          <strong>🕰️ 가로등 클릭</strong> — 일정 · 구글 캘린더 · 🍅 집중 타이머
         </li>
         <li>
           <strong>📮 우체통 클릭</strong> — 친구 편지 · 익명 응원 · 친구 별명 주소록

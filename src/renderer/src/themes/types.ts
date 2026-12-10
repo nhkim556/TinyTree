@@ -8,6 +8,7 @@ export type HoverZone =
   | 'none'
   | 'tree'
   | 'clock'
+  | 'board'
   | 'props'
   | 'mailbox'
   | 'rareVisitor'
@@ -36,6 +37,8 @@ export interface ThemeRenderArgs {
   elapsedMs: number
   hoverZone: HoverZone
   unreadLetterCount: number
+  todoPendingCount: number
+  todoTotalCount: number
   weatherAlpha: number
 }
 

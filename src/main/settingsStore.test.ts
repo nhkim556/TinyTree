@@ -68,4 +68,37 @@ describe('SettingsStore persistence & sanitization harness', () => {
     expect(sanitized.dday).toEqual(createDefaultSettings().dday)
     expect(sanitized.wellness).toEqual({ enabled: true, intervalMinutes: 60 })
   })
+
+  it('migrates legacy single D-Day into multi-D-Day list and persists pinned multi-D-Days', () => {
+    const dir = makeTempDir()
+    writeFileSync(
+      join(dir, 'settings.json'),
+      JSON.stringify({
+        dday: { enabled: true, title: '시험', targetDate: '2026-12-20' }
+      }),
+      'utf-8'
+    )
+    const store = new SettingsStore(dir)
+    const migrated = store.read()
+    expect(migrated.dday.title).toBe('시험')
+    expect(migrated.dday.items).toHaveLength(1)
+    expect(migrated.dday.items?.[0].targetDate).toBe('2026-12-20')
+
+    const updated = store.update({
+      dday: {
+        enabled: true,
+        title: '휴가',
+        targetDate: '2027-01-10',
+        pinnedId: 'd2',
+        items: [
+          { id: 'd1', title: '시험', targetDate: '2026-12-20' },
+          { id: 'd2', title: '휴가', targetDate: '2027-01-10' }
+        ]
+      }
+    })
+    expect(updated.dday.items).toHaveLength(2)
+    expect(updated.dday.pinnedId).toBe('d2')
+    expect(updated.dday.title).toBe('휴가')
+    expect(store.read().dday).toEqual(updated.dday)
+  })
 })

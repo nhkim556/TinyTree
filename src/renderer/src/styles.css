@@ -113,9 +113,12 @@ body,
 
 .floating-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
-  padding: 10px 8px 2px;
+  justify-content: center;
+  max-width: 100%;
+  gap: 4px;
+  padding: 10px 6px 2px;
   margin-top: -14px;
   opacity: 0;
   pointer-events: none;
@@ -133,13 +136,13 @@ body,
   background: rgba(15, 23, 42, 0.86);
   color: #e2e8f0;
   border-radius: 999px;
-  padding: 3px 9px;
+  padding: 3px 7px;
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -1411,4 +1414,82 @@ body,
   align-self: flex-start;
   font-size: 10.5px;
 }
+
+.dday-pill-extra {
+  font-size: 9.5px;
+  color: #cbd5e1;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.25);
+}
+
+.dday-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.dday-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid #334155;
+  font-size: 11px;
+}
+
+.dday-row.pinned {
+  border-color: rgba(250, 204, 21, 0.65);
+  background: rgba(30, 41, 59, 0.98);
+}
+
+.dday-row-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dday-row-info strong {
+  color: #f8fafc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dday-row-info small {
+  font-size: 10px;
+  color: #94a3b8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.dday-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dday-row-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fde047;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.todo-popover {
+  border-color: #b45309;
+}
+
+.todo-board-list {
+  max-height: 196px;
+}
+
 
