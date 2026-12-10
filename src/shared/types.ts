@@ -15,6 +15,8 @@ export interface ScheduleItem {
   /** Optional category label badge */
   label?: ScheduleLabel
   acknowledged?: boolean
+  /** 'google-ics' for read-only synced external calendar events */
+  source?: 'local' | 'google-ics'
 }
 
 export type TimeOfDayPhase = 'dawn' | 'morning' | 'afternoon' | 'evening' | 'night'
@@ -128,6 +130,26 @@ export type PostOfficeServerEvent =
   | { type: 'letter:new'; letter: Letter }
   | { type: 'letter:read'; letterId: string; readAt: string }
 
+export interface AppSettings {
+  themePref: ThemePreference
+  decorSchedule: DecorSchedule
+  googleCalendarIcsUrl: string
+  googleCalendarAlertMinutes: number
+  pomodoroStats: {
+    day: string
+    completedFocusCount: number
+  }
+  dismissedLetterIds: string[]
+}
+
+export interface TinyTreeBackupBundle {
+  version: 1
+  exportedAt: string
+  settings: AppSettings
+  schedules: ScheduleItem[]
+  mailbox: MailboxState
+}
+
 export interface TinyTreeBridge {
   setIgnoreMouseEvents: (ignore: boolean) => void
   moveOverlayBy: (dx: number, dy: number) => void
@@ -137,10 +159,14 @@ export interface TinyTreeBridge {
   onToggleSchedules: (callback: () => void) => () => void
   onToggleMailbox: (callback: () => void) => () => void
   onExpandOverlay: (callback: () => void) => () => void
+  onDataRestored: (callback: () => void) => () => void
   getSchedules: () => Promise<ScheduleItem[]>
   saveSchedules: (items: ScheduleItem[]) => Promise<ScheduleItem[]>
   getMailboxState: () => Promise<MailboxState>
   saveMailboxProfile: (profile: MailboxProfile) => Promise<MailboxProfile>
   saveLetters: (letters: Letter[]) => Promise<Letter[]>
+  getSettings: () => Promise<AppSettings>
+  saveSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>
+  fetchCalendarIcs: (url: string) => Promise<{ ok: boolean; icsText?: string; error?: string }>
   getPlatform: () => string
 }

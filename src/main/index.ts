@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   globalShortcut,
   ipcMain,
   Menu,
@@ -11,15 +12,23 @@ import {
 } from 'electron'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
-import type { Letter, MailboxProfile, ScheduleItem } from '@shared/types'
+import type {
+  AppSettings,
+  Letter,
+  MailboxProfile,
+  ScheduleItem,
+  TinyTreeBackupBundle
+} from '@shared/types'
 import { MailboxStore } from './mailboxStore'
 import { ScheduleStore } from './scheduleStore'
+import { SettingsStore } from './settingsStore'
 import { TRAY_ICON_DATA_URL } from './trayIcon'
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let scheduleStore: ScheduleStore | null = null
 let mailboxStore: MailboxStore | null = null
+let settingsStore: SettingsStore | null = null
 let alwaysOnTopEnabled = true
 let keepOnTopTimer: NodeJS.Timeout | null = null
 
@@ -227,6 +236,86 @@ function buildMonitorSubmenu(): MenuItemConstructorOptions[] {
   return items
 }
 
+function getAutoLaunchEnabled(): boolean {
+  if (process.platform !== 'win32' && process.platform !== 'darwin') return false
+  try {
+    return Boolean(app.getLoginItemSettings().openAtLogin)
+  } catch {
+    return false
+  }
+}
+
+function setAutoLaunchEnabled(enabled: boolean): void {
+  if (process.platform !== 'win32' && process.platform !== 'darwin') return
+  try {
+    app.setLoginItemSettings({ openAtLogin: enabled })
+  } catch {
+    // Ignore on unsupported environments
+  }
+  rebuildTrayMenu()
+}
+
+async function exportBackup(): Promise<void> {
+  if (!scheduleStore || !mailboxStore || !settingsStore) return
+  const today = new Date().toISOString().slice(0, 10)
+  const result = await dialog.showSaveDialog({
+    title: 'TinyTree 데이터 백업 저장',
+    defaultPath: `tinytree-backup-${today}.json`,
+    filters: [{ name: 'TinyTree 백업 (JSON)', extensions: ['json'] }]
+  })
+  if (result.canceled || !result.filePath) return
+
+  const bundle: TinyTreeBackupBundle = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    settings: settingsStore.read(),
+    schedules: scheduleStore.read(),
+    mailbox: mailboxStore.read()
+  }
+  writeFileSync(result.filePath, JSON.stringify(bundle, null, 2), 'utf-8')
+}
+
+async function importBackup(): Promise<void> {
+  if (!scheduleStore || !mailboxStore || !settingsStore) return
+  const result = await dialog.showOpenDialog({
+    title: 'TinyTree 데이터 백업 불러오기',
+    properties: ['openFile'],
+    filters: [{ name: 'TinyTree 백업 (JSON)', extensions: ['json'] }]
+  })
+  if (result.canceled || result.filePaths.length === 0) return
+
+  try {
+    const raw = readFileSync(result.filePaths[0], 'utf-8')
+    const parsed = JSON.parse(raw) as Partial<TinyTreeBackupBundle>
+    if (parsed.version !== 1) {
+      await dialog.showMessageBox({
+        type: 'error',
+        title: '복원 실패',
+        message: '올바른 TinyTree 백업 파일이 아닙니다.'
+      })
+      return
+    }
+    if (parsed.settings) settingsStore.write(parsed.settings)
+    if (Array.isArray(parsed.schedules)) scheduleStore.write(parsed.schedules)
+    if (parsed.mailbox?.profile?.myCode) mailboxStore.write(parsed.mailbox)
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('overlay:data-restored')
+    }
+    await dialog.showMessageBox({
+      type: 'info',
+      title: '복원 완료',
+      message: 'TinyTree 설정·일정·우체통 데이터를 성공적으로 복원했어요!'
+    })
+  } catch {
+    await dialog.showMessageBox({
+      type: 'error',
+      title: '복원 실패',
+      message: '백업 파일을 읽는 중 오류가 발생했습니다.'
+    })
+  }
+}
+
 function rebuildTrayMenu(): void {
   if (!tray) return
   const shortcutLabel = process.platform === 'darwin' ? '⌘⇧T' : 'Ctrl+Shift+T'
@@ -253,7 +342,7 @@ function rebuildTrayMenu(): void {
       }
     },
     {
-      label: '일정 관리 열기/닫기',
+      label: '일정 · 집중 타이머 열기/닫기',
       click: () => {
         if (!mainWindow || mainWindow.isDestroyed()) return
         bringToFront()
@@ -273,6 +362,28 @@ function rebuildTrayMenu(): void {
           mainWindow.setAlwaysOnTop(false)
         }
       }
+    },
+    {
+      label: 'PC 시작 시 자동 실행',
+      type: 'checkbox',
+      checked: getAutoLaunchEnabled(),
+      enabled: process.platform === 'win32' || process.platform === 'darwin',
+      click: (item) => {
+        setAutoLaunchEnabled(item.checked)
+      }
+    },
+    {
+      label: '데이터 백업 / 복원',
+      submenu: [
+        {
+          label: '백업 파일 저장 (.json)...',
+          click: () => void exportBackup()
+        },
+        {
+          label: '백업에서 복원 (.json)...',
+          click: () => void importBackup()
+        }
+      ]
     },
     { type: 'separator' },
     {
@@ -346,6 +457,43 @@ function registerIpc(): void {
   ipcMain.handle('mailbox:save-letters', (_event, letters: Letter[]) => {
     return mailboxStore?.saveLetters(letters) ?? letters
   })
+
+  ipcMain.handle('settings:get', () => {
+    return settingsStore?.read()
+  })
+
+  ipcMain.handle('settings:save', (_event, patch: Partial<AppSettings>) => {
+    return settingsStore?.update(patch)
+  })
+
+  ipcMain.handle(
+    'calendar:fetch-ics',
+    async (_event, rawUrl: string): Promise<{ ok: boolean; icsText?: string; error?: string }> => {
+      const trimmed = String(rawUrl ?? '').trim()
+      if (!/^https?:\/\//i.test(trimmed)) {
+        return { ok: false, error: 'https:// 로 시작하는 캘린더(.ics) 주소를 입력해 주세요' }
+      }
+      try {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 10_000)
+        const res = await fetch(trimmed, { signal: controller.signal })
+        clearTimeout(timer)
+        if (!res.ok) {
+          return { ok: false, error: `캘린더를 불러올 수 없어요 (HTTP ${res.status})` }
+        }
+        const text = await res.text()
+        if (text.length > 5 * 1024 * 1024) {
+          return { ok: false, error: '캘린더 파일 크기가 너무 커요' }
+        }
+        if (!text.includes('BEGIN:VCALENDAR')) {
+          return { ok: false, error: '올바른 iCal(.ics) 형식이 아니에요' }
+        }
+        return { ok: true, icsText: text }
+      } catch {
+        return { ok: false, error: '캘린더 서버에 연결할 수 없어요. 주소를 확인해 주세요' }
+      }
+    }
+  )
 }
 
 const gotLock = app.requestSingleInstanceLock()
@@ -360,6 +508,7 @@ if (!gotLock) {
     const userDataDir = app.getPath('userData')
     scheduleStore = new ScheduleStore(userDataDir)
     mailboxStore = new MailboxStore(userDataDir)
+    settingsStore = new SettingsStore(userDataDir)
     registerIpc()
     mainWindow = createOverlayWindow()
 

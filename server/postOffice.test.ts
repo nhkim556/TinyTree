@@ -188,4 +188,61 @@ describe('TinyTree PostOffice server', () => {
     senderWs.close()
     neighborWs.close()
   })
+
+  it('hydrates and persists letters across restarts via FirestorePersistence adapter', async () => {
+    const savedLetters: Letter[] = [
+      {
+        id: 'ltr-persisted-1',
+        fromCode: 'TREE-9A8K',
+        fromNickname: '엘프',
+        toCode: 'TREE-2B3C',
+        body: '서버 재시작 후에도 남아있는 편지!',
+        stamp: 'tree',
+        sentAt: new Date().toISOString()
+      }
+    ]
+    const savedReads: Array<{ id: string; readAt: string }> = []
+
+    instance = createPostOfficeServer({
+      firestore: {
+        loadLetters: async () => [...savedLetters],
+        saveLetter: async (l) => {
+          savedLetters.push(l)
+        },
+        markLetterRead: async (id, readAt) => {
+          savedReads.push({ id, readAt })
+        },
+        loadAnonymousBroadcasts: async () => [],
+        saveAnonymousBroadcast: async () => undefined
+      }
+    })
+    const { url } = await instance.start(0, '127.0.0.1')
+
+    // Preloaded letter from Firestore is immediately returned
+    const inboxRes = await fetch(`${url}/api/letters?code=TREE-2B3C`)
+    const { letters } = (await inboxRes.json()) as { letters: Letter[] }
+    expect(letters).toHaveLength(1)
+    expect(letters[0].id).toBe('ltr-persisted-1')
+
+    // New letter persists to Firestore
+    const sendRes = await fetch(`${url}/api/letters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fromCode: 'TREE-9A8K',
+        fromNickname: '산타',
+        toCode: 'TREE-2B3C',
+        body: '새 편지도 영구 저장!',
+        stamp: 'santa'
+      })
+    })
+    expect(sendRes.status).toBe(201)
+    expect(savedLetters).toHaveLength(2)
+
+    // Marking read persists readAt to Firestore
+    const readRes = await fetch(`${url}/api/letters/ltr-persisted-1/read`, { method: 'POST' })
+    expect(readRes.status).toBe(200)
+    expect(savedReads).toHaveLength(1)
+    expect(savedReads[0].id).toBe('ltr-persisted-1')
+  })
 })

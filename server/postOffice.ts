@@ -12,11 +12,14 @@ import {
   normalizeMailboxCode
 } from '../src/shared/mailboxCode'
 import type { Letter, PostOfficeServerEvent } from '../src/shared/types'
+import type { FirestorePersistence } from './firestoreStore'
 
 export interface PostOfficeOptions {
   dataFilePath?: string
   /** Minimum ms between anonymous cheer broadcasts per sender (default: 10 min) */
   anonymousCooldownMs?: number
+  /** Optional GCP Firestore persistence adapter for Cloud Run durability */
+  firestore?: FirestorePersistence
 }
 
 export interface PostOfficeInstance {
@@ -85,9 +88,10 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
   const lastAnonymousSentAt = new Map<string, number>()
   const socketsByCode = new Map<string, Set<WebSocket>>()
   const anonymousCooldownMs = options.anonymousCooldownMs ?? DEFAULT_ANONYMOUS_COOLDOWN_MS
+  const firestore = options.firestore
 
-  // Load persisted letters if configured
-  if (options.dataFilePath && existsSync(options.dataFilePath)) {
+  // Load persisted letters from local file if configured (fallback when Firestore is not used)
+  if (!firestore && options.dataFilePath && existsSync(options.dataFilePath)) {
     try {
       const raw = readFileSync(options.dataFilePath, 'utf-8')
       const parsed = JSON.parse(raw)
@@ -99,8 +103,8 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
     }
   }
 
-  const persist = (): void => {
-    if (!options.dataFilePath) return
+  const persistFile = (): void => {
+    if (firestore || !options.dataFilePath) return
     mkdirSync(dirname(options.dataFilePath), { recursive: true })
     writeFileSync(options.dataFilePath, JSON.stringify(letters, null, 2), 'utf-8')
   }
@@ -221,6 +225,11 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
         if (anonymousBroadcasts.length > MAX_ANONYMOUS_HISTORY) {
           anonymousBroadcasts.splice(0, anonymousBroadcasts.length - MAX_ANONYMOUS_HISTORY)
         }
+        if (firestore) {
+          void firestore.saveAnonymousBroadcast(fromCode, letter).catch((err) => {
+            console.warn('[PostOffice] Firestore saveAnonymousBroadcast failed:', err)
+          })
+        }
 
         const deliveredOnlineCount = broadcastAnonymous(fromCode, letter)
         sendJson(res, 201, { letter, deliveredOnlineCount })
@@ -261,7 +270,12 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
         }
 
         letters.push(letter)
-        persist()
+        persistFile()
+        if (firestore) {
+          void firestore.saveLetter(letter).catch((err) => {
+            console.warn('[PostOffice] Firestore saveLetter failed:', err)
+          })
+        }
         pushToCode(toCode, { type: 'letter:new', letter })
 
         sendJson(res, 201, { letter })
@@ -290,7 +304,12 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
       }
       if (!target.readAt) {
         target.readAt = new Date().toISOString()
-        persist()
+        persistFile()
+        if (firestore) {
+          void firestore.markLetterRead(target.id, target.readAt).catch((err) => {
+            console.warn('[PostOffice] Firestore markLetterRead failed:', err)
+          })
+        }
         pushToCode(target.toCode, {
           type: 'letter:read',
           letterId: target.id,
@@ -345,8 +364,20 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
   return {
     server,
     wss,
-    start: (port = 4310, host = '127.0.0.1') =>
-      new Promise((resolve, reject) => {
+    start: async (port = 4310, host = '127.0.0.1') => {
+      if (firestore) {
+        try {
+          const [loadedLetters, loadedAnon] = await Promise.all([
+            firestore.loadLetters(),
+            firestore.loadAnonymousBroadcasts()
+          ])
+          letters.push(...loadedLetters)
+          anonymousBroadcasts.push(...loadedAnon.slice(-MAX_ANONYMOUS_HISTORY))
+        } catch (err) {
+          console.warn('[PostOffice] Firestore hydration failed, continuing in-memory:', err)
+        }
+      }
+      return await new Promise((resolve, reject) => {
         server.once('error', reject)
         server.listen(port, host, () => {
           server.removeListener('error', reject)
@@ -358,7 +389,8 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
             wsUrl: `ws://${host}:${actualPort}`
           })
         })
-      }),
+      })
+    },
     close: () =>
       new Promise((resolve, reject) => {
         clearInterval(heartbeat)

@@ -150,11 +150,14 @@ export function isSantaPresent(
   })
 }
 
-export const ALERT_AUTO_DISMISS_MS = 60_000
+export const ALERT_FIREWORKS_MS = 60_000
+export const ALERT_BANNER_MS = 120_000
+export const ALERT_AUTO_DISMISS_MS = ALERT_FIREWORKS_MS
 
 export function getImminentSchedules(
   now: Date,
-  schedules: ScheduleItem[]
+  schedules: ScheduleItem[],
+  durationMs: number = ALERT_BANNER_MS
 ): ScheduleItem[] {
   const nowMs = now.getTime()
   return schedules
@@ -165,13 +168,13 @@ export function getImminentSchedules(
       const windowMs = Math.max(1, item.alertMinutesBefore) * 60_000
       const baseTriggerMs = dueMs - windowMs
       const createdMs = item.createdAt ? new Date(item.createdAt).getTime() : Number.NaN
-      // If created while already inside its alert window (e.g. quick test), trigger immediately on creation
+      // If created while already inside its alert window, trigger immediately on creation
       const triggerMs =
         !Number.isNaN(createdMs) && createdMs > baseTriggerMs && createdMs <= dueMs
           ? createdMs
           : baseTriggerMs
       const elapsedSinceTrigger = nowMs - triggerMs
-      return elapsedSinceTrigger >= 0 && elapsedSinceTrigger < ALERT_AUTO_DISMISS_MS
+      return elapsedSinceTrigger >= 0 && elapsedSinceTrigger < durationMs
     })
     .sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime())
 }
@@ -251,12 +254,13 @@ export function evaluateScene(
   const elvesWorking = areElvesWorking(now, config)
   const santaPresent = isSantaPresent(now, config)
   const santaVisitProgress = santaPresent ? getSantaVisitProgress(now, config) : 0
-  const imminentSchedules = getImminentSchedules(now, schedules)
+  const imminentSchedules = getImminentSchedules(now, schedules, ALERT_BANNER_MS)
+  const fireworksSchedules = getImminentSchedules(now, schedules, ALERT_FIREWORKS_MS)
   const completionCelebration = isCompletionCelebration(now, config)
 
   const { start: workStartMin } = getElfWorkRangeMinutes(config)
   let lightMode: LightMode = 'ambient-twinkle'
-  if (imminentSchedules.length > 0) {
+  if (fireworksSchedules.length > 0) {
     lightMode = 'urgent-blink'
   } else if (decorationProgress === 0 && getMinutesSinceMidnight(now) < workStartMin && now.getHours() >= 5) {
     lightMode = 'off'

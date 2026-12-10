@@ -1,4 +1,5 @@
 import { join } from 'path'
+import { createFirestoreStore } from './firestoreStore'
 import { createPostOfficeServer } from './postOffice'
 
 const port = Number.parseInt(process.env.PORT ?? '4310', 10)
@@ -8,12 +9,18 @@ const dataFilePath =
   process.env.TINYTREE_POST_DATA ??
   join(process.cwd(), 'post-data.json')
 
-const postOffice = createPostOfficeServer({ dataFilePath })
+const useFirestore =
+  process.env.USE_FIRESTORE === '1' || process.env.USE_FIRESTORE === 'true'
+const firestore = useFirestore ? createFirestoreStore() : undefined
+
+const postOffice = createPostOfficeServer({ dataFilePath, firestore })
 
 postOffice
   .start(port, host)
   .then(({ url }) => {
-    console.log(`[TinyTree PostOffice] listening on ${url}`)
+    console.log(
+      `[TinyTree PostOffice] listening on ${url} (storage: ${useFirestore ? 'firestore' : 'file/memory'})`
+    )
   })
   .catch((err) => {
     console.error('[TinyTree PostOffice] failed to start:', err)

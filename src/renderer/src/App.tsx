@@ -15,11 +15,19 @@ import {
   hashSeed,
   resolveThemeId
 } from '@shared/timeEngine'
+import { parseTodayIcsEvents } from '@shared/icsParser'
+import { formatCountdownSeconds } from '@shared/pomodoro'
 import type { DecorSchedule, ScheduleItem, ThemePreference } from '@shared/types'
 import { DecorSchedulePopover } from './components/DecorSchedulePopover'
 import { MailboxPopover } from './components/MailboxPopover'
-import { getScheduleLabelMeta, SchedulePopover } from './components/SchedulePopover'
+import {
+  getScheduleLabelMeta,
+  SchedulePopover,
+  type CalendarSyncState,
+  type ClockPopoverTab
+} from './components/SchedulePopover'
 import { useMailbox } from './hooks/useMailbox'
+import { usePomodoro } from './hooks/usePomodoro'
 import {
   createWeatherParticles,
   createWeatherState,
@@ -108,19 +116,41 @@ export function App() {
   const [now, setNow] = useState<Date>(() => new Date())
   const [themePref, setThemePref] = useState<ThemePreference>(() => loadThemePreference())
   const [decorSchedule, setDecorSchedule] = useState<DecorSchedule>(() => loadDecorSchedule())
+  const [googleCalendarUrl, setGoogleCalendarUrl] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('tinytree:gcal-ics-url') ?? ''
+    } catch {
+      return ''
+    }
+  })
+  const [googleCalendarAlertMin, setGoogleCalendarAlertMin] = useState<number>(10)
+  const [syncedCalendarSchedules, setSyncedCalendarSchedules] = useState<ScheduleItem[]>([])
+  const [ackedSyncedIds, setAckedSyncedIds] = useState<Set<string>>(() => new Set())
+  const [calendarSyncing, setCalendarSyncing] = useState(false)
+  const [calendarLastSyncedAt, setCalendarLastSyncedAt] = useState<string | null>(null)
+  const [calendarSyncError, setCalendarSyncError] = useState<string | null>(null)
+
   const [schedules, setSchedules] = useState<ScheduleItem[]>([])
   const [activePanel, setActivePanel] = useState<ActivePanel>('none')
+  const [scheduleTab, setScheduleTab] = useState<ClockPopoverTab>('schedules')
   const [hoverZone, setHoverZone] = useState<HoverZone>('none')
   const [sceneHovered, setSceneHovered] = useState(false)
   const [controlsHovered, setControlsHovered] = useState(false)
   const [isCollapsed, setIsCollapsed] = useState(false)
 
   const mailbox = useMailbox()
+  const pomodoro = usePomodoro(now)
   const isElectron = Boolean(window.tinytree)
 
   const togglePanel = useCallback((panel: Exclude<ActivePanel, 'none'>) => {
     setIsCollapsed(false)
     setActivePanel((prev) => (prev === panel ? 'none' : panel))
+  }, [])
+
+  const openSchedulePanel = useCallback((tab: ClockPopoverTab) => {
+    setIsCollapsed(false)
+    setScheduleTab(tab)
+    setActivePanel('schedules')
   }, [])
 
   const updateThemePref = useCallback((next: ThemePreference) => {
@@ -129,6 +159,9 @@ export function App() {
       window.localStorage.setItem(LOCAL_THEME_KEY, next)
     } catch {
       // ignore
+    }
+    if (window.tinytree) {
+      void window.tinytree.saveSettings({ themePref: next })
     }
   }, [])
 
@@ -139,6 +172,27 @@ export function App() {
     } catch {
       // ignore
     }
+    if (window.tinytree) {
+      void window.tinytree.saveSettings({ decorSchedule: next })
+    }
+  }, [])
+
+  const saveCalendarUrl = useCallback((url: string) => {
+    const clean = url.trim()
+    setGoogleCalendarUrl(clean)
+    setCalendarSyncError(null)
+    if (!clean) {
+      setSyncedCalendarSchedules([])
+      setCalendarLastSyncedAt(null)
+    }
+    try {
+      window.localStorage.setItem('tinytree:gcal-ics-url', clean)
+    } catch {
+      // ignore
+    }
+    if (window.tinytree) {
+      void window.tinytree.saveSettings({ googleCalendarIcsUrl: clean })
+    }
   }, [])
 
   const cycleTheme = useCallback(() => {
@@ -146,33 +200,95 @@ export function App() {
     updateThemePref(next)
   }, [themePref, updateThemePref])
 
-  // Hydrate schedules from Electron JSON store or browser localStorage
-  useEffect(() => {
-    let mounted = true
-    const load = async (): Promise<void> => {
-      if (window.tinytree) {
-        const items = await window.tinytree.getSchedules()
-        if (mounted) setSchedules(items)
-      } else {
-        setSchedules(loadLocalSchedules())
+  // Hydrate unified settings & schedules from Electron userData (or browser localStorage)
+  const hydrateAll = useCallback(async (): Promise<void> => {
+    if (window.tinytree) {
+      const [items, settings] = await Promise.all([
+        window.tinytree.getSchedules(),
+        window.tinytree.getSettings()
+      ])
+      setSchedules(items)
+      if (settings) {
+        setThemePref(settings.themePref)
+        setDecorSchedule(settings.decorSchedule)
+        setGoogleCalendarUrl(settings.googleCalendarIcsUrl)
+        setGoogleCalendarAlertMin(settings.googleCalendarAlertMinutes)
       }
-    }
-    void load()
-    return () => {
-      mounted = false
+    } else {
+      setSchedules(loadLocalSchedules())
     }
   }, [])
 
-  // Subscribe to tray menu toggles
+  useEffect(() => {
+    void hydrateAll()
+  }, [hydrateAll])
+
+  // Sync Google Calendar (.ics) events on URL change and every 10 minutes
+  const syncGoogleCalendar = useCallback(
+    async (urlOverride?: string): Promise<void> => {
+      const targetUrl = (urlOverride ?? googleCalendarUrl).trim()
+      if (!targetUrl) {
+        setSyncedCalendarSchedules([])
+        setCalendarSyncError(null)
+        return
+      }
+      setCalendarSyncing(true)
+      setCalendarSyncError(null)
+      try {
+        let icsText: string | undefined
+        if (window.tinytree) {
+          const result = await window.tinytree.fetchCalendarIcs(targetUrl)
+          if (!result.ok || !result.icsText) {
+            setCalendarSyncError(result.error ?? '캘린더 동기화에 실패했어요')
+            setCalendarSyncing(false)
+            return
+          }
+          icsText = result.icsText
+        } else {
+          const res = await fetch(targetUrl)
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          icsText = await res.text()
+        }
+
+        const parsed = parseTodayIcsEvents(icsText, new Date(), googleCalendarAlertMin)
+        setSyncedCalendarSchedules(parsed)
+        setCalendarLastSyncedAt(formatClock(new Date()))
+      } catch {
+        setCalendarSyncError(
+          window.tinytree
+            ? '캘린더를 불러올 수 없어요. 비공개 iCal 주소를 확인해 주세요'
+            : '브라우저 프리뷰에서는 CORS 제한이 있어요 (데스크톱 앱에서 정상 동기화됨)'
+        )
+      } finally {
+        setCalendarSyncing(false)
+      }
+    },
+    [googleCalendarAlertMin, googleCalendarUrl]
+  )
+
+  useEffect(() => {
+    if (!googleCalendarUrl) return
+    void syncGoogleCalendar(googleCalendarUrl)
+    const timer = window.setInterval(() => {
+      void syncGoogleCalendar(googleCalendarUrl)
+    }, 10 * 60_000)
+    return () => window.clearInterval(timer)
+  }, [googleCalendarUrl, syncGoogleCalendar])
+
+  // Subscribe to tray menu toggles and backup restore notification
   useEffect(() => {
     if (!window.tinytree) return
     const offSchedules = window.tinytree.onToggleSchedules(() => togglePanel('schedules'))
     const offMailbox = window.tinytree.onToggleMailbox(() => togglePanel('mailbox'))
     const offExpand = window.tinytree.onExpandOverlay(() => setIsCollapsed(false))
+    const offRestored = window.tinytree.onDataRestored(() => {
+      window.location.reload()
+    })
     return () => {
       offSchedules()
       offMailbox()
       offExpand()
+      offRestored()
     }
   }, [togglePanel])
 
@@ -183,6 +299,13 @@ export function App() {
     }, 1000)
     return () => window.clearInterval(timer)
   }, [])
+
+  const allSchedules = useMemo<ScheduleItem[]>(() => {
+    const syncedWithAck = syncedCalendarSchedules.map((item) =>
+      ackedSyncedIds.has(item.id) ? { ...item, acknowledged: true } : item
+    )
+    return [...schedules, ...syncedWithAck]
+  }, [ackedSyncedIds, schedules, syncedCalendarSchedules])
 
   const activeThemeId = useMemo(() => resolveThemeId(themePref, now), [now, themePref])
   const themePack = useMemo(() => getThemePack(activeThemeId), [activeThemeId])
@@ -204,8 +327,13 @@ export function App() {
     [year, month, dayOfMonth, decorSchedule, mailbox.profile.myCode]
   )
   const snapshot = useMemo(
-    () => evaluateScene(now, schedules, dailyConfig),
-    [dailyConfig, now, schedules]
+    () => evaluateScene(now, allSchedules, dailyConfig),
+    [allSchedules, dailyConfig, now]
+  )
+  const renderSnapshot = useMemo(
+    () =>
+      pomodoro.fireworksActive ? { ...snapshot, lightMode: 'urgent-blink' as const } : snapshot,
+    [pomodoro.fireworksActive, snapshot]
   )
 
   const imminentIds = useMemo(
@@ -213,11 +341,11 @@ export function App() {
     [snapshot.imminentSchedules]
   )
 
-  // Next upcoming (unacknowledged, not yet passed) schedule to preview above Rudolph
+  // Next upcoming (unacknowledged, not yet passed) schedule to preview above streetlamp clock
   const nextUpcomingSchedule = useMemo(() => {
     const nowMs = now.getTime()
     return (
-      schedules
+      allSchedules
         .filter((item) => {
           if (item.acknowledged) return false
           const dueMs = new Date(item.dueAt).getTime()
@@ -225,7 +353,7 @@ export function App() {
         })
         .sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime())[0] ?? null
     )
-  }, [now, schedules])
+  }, [allSchedules, now])
 
   const persistSchedules = useCallback((next: ScheduleItem[]) => {
     setSchedules(next)
@@ -243,8 +371,19 @@ export function App() {
     [persistSchedules, schedules]
   )
 
+  const handleUpdateSchedule = useCallback(
+    (updated: ScheduleItem) => {
+      persistSchedules(schedules.map((item) => (item.id === updated.id ? updated : item)))
+    },
+    [persistSchedules, schedules]
+  )
+
   const handleAcknowledge = useCallback(
     (id: string) => {
+      if (id.startsWith('ics-')) {
+        setAckedSyncedIds((prev) => new Set(prev).add(id))
+        return
+      }
       persistSchedules(
         schedules.map((item) => (item.id === id ? { ...item, acknowledged: true } : item))
       )
@@ -257,6 +396,25 @@ export function App() {
       persistSchedules(schedules.filter((item) => item.id !== id))
     },
     [persistSchedules, schedules]
+  )
+
+  const calendarSyncState = useMemo<CalendarSyncState>(
+    () => ({
+      icsUrl: googleCalendarUrl,
+      alertMinutes: googleCalendarAlertMin,
+      syncing: calendarSyncing,
+      syncedCount: syncedCalendarSchedules.length,
+      lastSyncedAt: calendarLastSyncedAt,
+      error: calendarSyncError
+    }),
+    [
+      calendarLastSyncedAt,
+      calendarSyncError,
+      calendarSyncing,
+      googleCalendarAlertMin,
+      googleCalendarUrl,
+      syncedCalendarSchedules.length
+    ]
   )
 
   // Electron click-through helper
@@ -289,7 +447,7 @@ export function App() {
       if (ctx) {
         themePack.render({
           ctx,
-          snapshot,
+          snapshot: renderSnapshot,
           particles: particlesRef.current,
           elapsedMs,
           hoverZone,
@@ -302,7 +460,7 @@ export function App() {
 
     rafId = window.requestAnimationFrame(loop)
     return () => window.cancelAnimationFrame(rafId)
-  }, [hoverZone, isCollapsed, mailbox.unreadCount, snapshot, themePack])
+  }, [hoverZone, isCollapsed, mailbox.unreadCount, renderSnapshot, themePack])
 
   const cancelHideTimer = useCallback(() => {
     if (hideTimerRef.current !== null) {
@@ -406,6 +564,8 @@ export function App() {
   }
 
   const urgentItem = snapshot.imminentSchedules[0]
+  const hasPomodoroBanner = pomodoro.bannerActive && Boolean(pomodoro.alert)
+  const hasUrgentBanner = Boolean(urgentItem) || hasPomodoroBanner
 
   const hoverBubble = useMemo(() => {
     if (urgentItem) {
@@ -413,14 +573,32 @@ export function App() {
       return {
         kind: 'urgent' as const,
         text: `🎆 [${lbl}] ${urgentItem.title} · ${formatScheduleCountdown(now, urgentItem.dueAt)}`,
-        actionId: urgentItem.id
+        ackLabel: '확인',
+        action: () => handleAcknowledge(urgentItem.id)
+      }
+    }
+    if (pomodoro.bannerActive && pomodoro.alert) {
+      const finishedFocus = pomodoro.alert.finishedPhase === 'focus'
+      return {
+        kind: 'urgent' as const,
+        text: finishedFocus
+          ? '🍅 집중 완료! 잠깐 쉬어가요'
+          : '☕ 휴식 끝! 다시 집중해 볼까요?',
+        ackLabel: finishedFocus ? '휴식 시작' : '확인',
+        action: () => {
+          if (finishedFocus) {
+            pomodoro.switchPhase('break', true)
+          } else {
+            pomodoro.dismissAlert()
+          }
+        }
       }
     }
     if (hoverZone === 'mailbox') {
       return { kind: 'hint' as const, text: '📮 우체통 열기 / 편지 쓰기' }
     }
     if (hoverZone === 'clock') {
-      return { kind: 'hint' as const, text: '🕰️ 가로등 시계 · 클릭해서 일정 등록' }
+      return { kind: 'hint' as const, text: '🕰️ 가로등 시계 · 일정 & 집중 타이머' }
     }
     if (hoverZone === 'props') {
       return { kind: 'hint' as const, text: themePack.labels.propsHint }
@@ -455,8 +633,10 @@ export function App() {
     decorSchedule.endMinute,
     decorSchedule.startHour,
     decorSchedule.startMinute,
+    handleAcknowledge,
     hoverZone,
     now,
+    pomodoro,
     snapshot.decorationProgress,
     snapshot.elvesWorking,
     themePack,
@@ -467,11 +647,13 @@ export function App() {
     hoverZone === 'mailbox' || hoverZone === 'clock' || hoverZone === 'tree'
 
   if (isCollapsed) {
-    const reopenLabel = urgentItem
+    const reopenLabel = hasUrgentBanner
       ? '🎆 열기'
-      : mailbox.unreadCount > 0
-        ? `📮 열기 (${mailbox.unreadCount})`
-        : `${themePack.icon} 열기`
+      : pomodoro.status === 'running'
+        ? `${pomodoro.phase === 'focus' ? '🍅' : '☕'} ${formatCountdownSeconds(pomodoro.remainingSeconds)}`
+        : mailbox.unreadCount > 0
+          ? `📮 열기 (${mailbox.unreadCount})`
+          : `${themePack.icon} 열기`
 
     return (
       <main className={`overlay-root ${isElectron ? 'electron-mode' : 'web-preview-mode'}`}>
@@ -483,7 +665,7 @@ export function App() {
           <button
             type="button"
             className={`ctrl-pill reopen-pill ${
-              urgentItem ? 'alerting' : mailbox.unreadCount > 0 ? 'mail-alert' : ''
+              hasUrgentBanner ? 'alerting' : mailbox.unreadCount > 0 ? 'mail-alert' : ''
             }`}
             onClick={() => {
               setIsCollapsed(false)
@@ -501,6 +683,7 @@ export function App() {
   const upcomingMeta = nextUpcomingSchedule
     ? getScheduleLabelMeta(nextUpcomingSchedule.label)
     : null
+  const showPomodoroPill = pomodoro.status !== 'idle' && activePanel !== 'schedules'
 
   return (
     <main
@@ -541,9 +724,15 @@ export function App() {
         {activePanel === 'schedules' && (
           <SchedulePopover
             now={now}
-            schedules={schedules}
+            initialTab={scheduleTab}
+            schedules={allSchedules}
             imminentIds={imminentIds}
+            pomodoro={pomodoro}
+            calendarSync={calendarSyncState}
+            onSaveCalendarUrl={saveCalendarUrl}
+            onSyncCalendarNow={() => void syncGoogleCalendar()}
             onAdd={handleAddSchedule}
+            onUpdate={handleUpdateSchedule}
             onAcknowledge={handleAcknowledge}
             onDelete={handleDeleteSchedule}
             onClose={() => setActivePanel('none')}
@@ -555,7 +744,7 @@ export function App() {
             sceneHovered ||
             controlsHovered ||
             activePanel !== 'none' ||
-            Boolean(urgentItem) ||
+            hasUrgentBanner ||
             mailbox.unreadCount > 0
               ? 'controls-visible'
               : ''
@@ -565,8 +754,8 @@ export function App() {
             <div
               className={`speech-bubble ${hoverBubble.kind}`}
               onClick={() => {
-                if (hoverBubble.kind === 'urgent' && hoverBubble.actionId) {
-                  handleAcknowledge(hoverBubble.actionId)
+                if (hoverBubble.kind === 'urgent' && hoverBubble.action) {
+                  hoverBubble.action()
                 }
               }}
               onMouseEnter={enterInteractiveUi}
@@ -574,7 +763,9 @@ export function App() {
               role={hoverBubble.kind === 'urgent' ? 'button' : undefined}
             >
               <span>{hoverBubble.text}</span>
-              {hoverBubble.kind === 'urgent' && <span className="ack-pill">확인</span>}
+              {hoverBubble.kind === 'urgent' && (
+                <span className="ack-pill">{hoverBubble.ackLabel}</span>
+              )}
             </div>
           )}
 
@@ -592,13 +783,32 @@ export function App() {
             </button>
           )}
 
-          {/* Compact upcoming schedule teaser perched above Rudolph on the right */}
+          {/* Live silent Pomodoro countdown pill perched above the streetlamp clock */}
+          {showPomodoroPill && (
+            <button
+              type="button"
+              className={`pomodoro-pill ${pomodoro.phase} ${pomodoro.status === 'paused' ? 'paused' : ''}`}
+              onClick={() => openSchedulePanel('pomodoro')}
+              onMouseEnter={enterInteractiveUi}
+              onMouseLeave={leaveInteractiveUi}
+              title={
+                pomodoro.status === 'paused'
+                  ? '집중 타이머 일시정지됨 (클릭해서 열기)'
+                  : '집중 타이머 진행 중 (클릭해서 열기)'
+              }
+            >
+              <span>{pomodoro.phase === 'focus' ? '🍅' : '☕'}</span>
+              <span>{formatCountdownSeconds(pomodoro.remainingSeconds)}</span>
+            </button>
+          )}
+
+          {/* Compact upcoming schedule teaser perched above the streetlamp clock */}
           {nextUpcomingSchedule && upcomingMeta && activePanel !== 'schedules' && (
             <button
               type="button"
-              className="upcoming-pill"
+              className={`upcoming-pill ${showPomodoroPill ? 'shifted' : ''}`}
               style={{ borderColor: upcomingMeta.color }}
-              onClick={() => setActivePanel('schedules')}
+              onClick={() => openSchedulePanel('schedules')}
               onMouseEnter={enterInteractiveUi}
               onMouseLeave={leaveInteractiveUi}
               title={`${formatClock(new Date(nextUpcomingSchedule.dueAt))} [${upcomingMeta.text}] ${nextUpcomingSchedule.title}`}

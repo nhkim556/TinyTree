@@ -1,5 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { Letter, MailboxProfile, MailboxState, ScheduleItem, TinyTreeBridge } from '@shared/types'
+import type {
+  AppSettings,
+  Letter,
+  MailboxProfile,
+  MailboxState,
+  ScheduleItem,
+  TinyTreeBridge
+} from '@shared/types'
 
 const bridge: TinyTreeBridge = {
   setIgnoreMouseEvents: (ignore: boolean) => {
@@ -38,6 +45,13 @@ const bridge: TinyTreeBridge = {
       ipcRenderer.removeListener('overlay:expand', listener)
     }
   },
+  onDataRestored: (callback: () => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('overlay:data-restored', listener)
+    return () => {
+      ipcRenderer.removeListener('overlay:data-restored', listener)
+    }
+  },
   getSchedules: (): Promise<ScheduleItem[]> => {
     return ipcRenderer.invoke('schedules:get')
   },
@@ -52,6 +66,17 @@ const bridge: TinyTreeBridge = {
   },
   saveLetters: (letters: Letter[]): Promise<Letter[]> => {
     return ipcRenderer.invoke('mailbox:save-letters', letters)
+  },
+  getSettings: (): Promise<AppSettings> => {
+    return ipcRenderer.invoke('settings:get')
+  },
+  saveSettings: (patch: Partial<AppSettings>): Promise<AppSettings> => {
+    return ipcRenderer.invoke('settings:save', patch)
+  },
+  fetchCalendarIcs: (
+    url: string
+  ): Promise<{ ok: boolean; icsText?: string; error?: string }> => {
+    return ipcRenderer.invoke('calendar:fetch-ics', url)
   },
   getPlatform: () => process.platform
 }

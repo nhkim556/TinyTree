@@ -966,5 +966,143 @@ body,
   color: #fef08a;
 }
 
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.schedule-item.editing {
+  border-color: #4ade80;
+  background: rgba(21, 128, 61, 0.25);
+}
+
+.pomodoro-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pomodoro-clock-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 9px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.88);
+  border: 1px solid #334155;
+}
+
+.pomodoro-phase-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.pomodoro-phase-badge.focus {
+  background: rgba(185, 28, 28, 0.35);
+  color: #fecaca;
+  border: 1px solid rgba(248, 113, 113, 0.6);
+}
+
+.pomodoro-phase-badge.break {
+  background: rgba(21, 128, 61, 0.35);
+  color: #bbf7d0;
+  border: 1px solid rgba(74, 222, 128, 0.6);
+}
+
+.pomodoro-digits {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #f8fafc;
+  line-height: 1.05;
+}
+
+.pomodoro-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: #0f172a;
+  overflow: hidden;
+}
+
+.pomodoro-progress-fill {
+  height: 100%;
+  transition: width 0.35s linear;
+}
+
+.pomodoro-progress-fill.focus {
+  background: #f87171;
+}
+
+.pomodoro-progress-fill.break {
+  background: #4ade80;
+}
+
+.pomodoro-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.pomodoro-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.pomodoro-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.pomodoro-pill {
+  position: absolute;
+  right: 2px;
+  bottom: 152px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #f87171;
+  background: rgba(15, 23, 42, 0.9);
+  color: #fef2f2;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);
+}
+
+.pomodoro-pill.break {
+  border-color: #4ade80;
+  color: #f0fdf4;
+}
+
+.pomodoro-pill.paused {
+  opacity: 0.82;
+  border-style: dashed;
+}
+
+.upcoming-pill.shifted {
+  bottom: 180px;
+}
+
+.calendar-sync-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 
 
