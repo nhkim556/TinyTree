@@ -26,15 +26,18 @@ describe('SettingsStore persistence & sanitization harness', () => {
     expect(initial).toEqual(createDefaultSettings())
     expect(initial.display).toEqual({ opacity: 1, scale: 1, dndEnabled: false })
     expect(initial.hasSeenOnboarding).toBe(false)
+    expect(initial.autoLaunchInitialized).toBe(false)
 
     const updated = store.update({
       display: { opacity: 0.8, scale: 0.85, dndEnabled: true },
       hasSeenOnboarding: true,
+      autoLaunchInitialized: true,
       wellness: { enabled: true, intervalMinutes: 30 }
     })
 
     expect(updated.display).toEqual({ opacity: 0.8, scale: 0.85, dndEnabled: true })
     expect(updated.hasSeenOnboarding).toBe(true)
+    expect(updated.autoLaunchInitialized).toBe(true)
     expect(updated.wellness).toEqual({ enabled: true, intervalMinutes: 30 })
     // Re-read from disk to confirm durable JSON persistence
     expect(store.read()).toEqual(updated)

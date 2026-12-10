@@ -250,6 +250,7 @@ export function App() {
   const [wellness, setWellness] = useState<WellnessConfig>(() => loadLocalWellness())
   const [display, setDisplay] = useState<DisplaySettings>(() => loadLocalDisplay())
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !loadHasSeenOnboarding())
+  const [autoLaunch, setAutoLaunch] = useState<boolean>(true)
   const [wellnessNudge, setWellnessNudge] = useState<string | null>(null)
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
   const [todoSparkleUntilMs, setTodoSparkleUntilMs] = useState<number>(0)
@@ -471,11 +472,13 @@ export function App() {
   // Hydrate unified settings & schedules from Electron userData (or browser localStorage)
   const hydrateAll = useCallback(async (): Promise<void> => {
     if (window.tinytree) {
-      const [items, settings] = await Promise.all([
+      const [items, settings, loginEnabled] = await Promise.all([
         window.tinytree.getSchedules(),
-        window.tinytree.getSettings()
+        window.tinytree.getSettings(),
+        window.tinytree.getAutoLaunch()
       ])
       setSchedules(items)
+      setAutoLaunch(loginEnabled)
       if (settings) {
         setThemePref(settings.themePref)
         setDecorSchedule(settings.decorSchedule)
@@ -491,6 +494,15 @@ export function App() {
       }
     } else {
       setSchedules(loadLocalSchedules())
+    }
+  }, [])
+
+  const handleToggleAutoLaunch = useCallback((enabled: boolean) => {
+    setAutoLaunch(enabled)
+    if (window.tinytree) {
+      void window.tinytree.setAutoLaunch(enabled).then((actual) => {
+        setAutoLaunch(actual)
+      })
     }
   }, [])
 
@@ -528,6 +540,7 @@ export function App() {
     if (!window.tinytree) return
     let cancelled = false
     const timer = window.setTimeout(() => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return
       void window.tinytree?.checkForUpdate().then((info) => {
         if (!cancelled && info.hasUpdate) {
           setUpdateInfo(info)
@@ -540,13 +553,16 @@ export function App() {
     }
   }, [])
 
-  // Sync Google Calendar (.ics) events on URL change and every 10 minutes
+  // Sync Google Calendar (.ics) events on URL change, network recovery, and every 10 minutes
   const syncGoogleCalendar = useCallback(
     async (urlOverride?: string): Promise<void> => {
       const targetUrl = (urlOverride ?? googleCalendarUrl).trim()
       if (!targetUrl) {
         setSyncedCalendarSchedules([])
         setCalendarSyncError(null)
+        return
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         return
       }
       setCalendarSyncing(true)
@@ -589,7 +605,14 @@ export function App() {
     const timer = window.setInterval(() => {
       void syncGoogleCalendar(googleCalendarUrl)
     }, 10 * 60_000)
-    return () => window.clearInterval(timer)
+    const handleOnline = (): void => {
+      void syncGoogleCalendar(googleCalendarUrl)
+    }
+    window.addEventListener('online', handleOnline)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('online', handleOnline)
+    }
   }, [googleCalendarUrl, syncGoogleCalendar])
 
   // Subscribe to tray menu toggles and backup restore notification
@@ -1067,7 +1090,12 @@ export function App() {
     >
       <div className="overlay-stack">
         {showOnboarding && activePanel === 'none' && (
-          <OnboardingCard isMac={isMac} onDismiss={dismissOnboarding} />
+          <OnboardingCard
+            isMac={isMac}
+            autoLaunch={isElectron ? autoLaunch : undefined}
+            onToggleAutoLaunch={isElectron ? handleToggleAutoLaunch : undefined}
+            onDismiss={dismissOnboarding}
+          />
         )}
 
         {activePanel === 'mailbox' && (

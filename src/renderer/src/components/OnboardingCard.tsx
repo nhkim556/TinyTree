@@ -1,9 +1,16 @@
 interface OnboardingCardProps {
   isMac: boolean
+  autoLaunch?: boolean
+  onToggleAutoLaunch?: (enabled: boolean) => void
   onDismiss: () => void
 }
 
-export function OnboardingCard({ isMac, onDismiss }: OnboardingCardProps) {
+export function OnboardingCard({
+  isMac,
+  autoLaunch,
+  onToggleAutoLaunch,
+  onDismiss
+}: OnboardingCardProps) {
   const hideKey = isMac ? '⌘⇧T' : 'Ctrl+Shift+T'
   const dndKey = isMac ? '⌘⇧D' : 'Ctrl+Shift+D'
 
@@ -27,6 +34,16 @@ export function OnboardingCard({ isMac, onDismiss }: OnboardingCardProps) {
           <strong>📮 우체통 클릭</strong> — 친구 편지 · 익명 응원 · 친구 별명 주소록
         </li>
       </ul>
+      {typeof autoLaunch === 'boolean' && onToggleAutoLaunch && (
+        <label className="setting-toggle-row onboarding-autolaunch">
+          <input
+            type="checkbox"
+            checked={autoLaunch}
+            onChange={(e) => onToggleAutoLaunch(e.target.checked)}
+          />
+          <span>🚀 PC 시작 시 자동 실행 (트레이에서 언제든 변경)</span>
+        </label>
+      )}
       <div className="onboarding-footer">
         <span className="onboarding-shortcut">
           {hideKey} 숨기기 · {dndKey} 방해금지

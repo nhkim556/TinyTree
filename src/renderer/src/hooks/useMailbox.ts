@@ -191,15 +191,25 @@ export function useMailbox(): UseMailboxResult {
     }
   }, [])
 
-  // Connect WebSocket & sync inbox with Post Office server
+  // Connect WebSocket & sync inbox with Post Office server (offline-friendly with backoff)
   useEffect(() => {
     if (!hydrated || !effectiveServerUrl || !isValidMailboxCode(profile.myCode)) return
 
+    const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000]
     let closed = false
     let ws: WebSocket | null = null
     let retryTimer: number | null = null
+    let retryAttempt = 0
+
+    const clearRetry = (): void => {
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer)
+        retryTimer = null
+      }
+    }
 
     const syncInbox = async (): Promise<void> => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return
       try {
         const base = effectiveServerUrl.replace(/\/+$/, '')
         const includeAnon = acceptAnonymousRef.current ? 'true' : 'false'
@@ -219,17 +229,39 @@ export function useMailbox(): UseMailboxResult {
       }
     }
 
+    const scheduleReconnect = (): void => {
+      if (closed) return
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        // Pause retries while offline; `online` listener will reconnect immediately
+        return
+      }
+      clearRetry()
+      const delay = RETRY_DELAYS_MS[Math.min(retryAttempt, RETRY_DELAYS_MS.length - 1)]
+      retryAttempt += 1
+      retryTimer = window.setTimeout(connect, delay)
+    }
+
     const connect = (): void => {
       if (closed) return
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setConnected(false)
+        return
+      }
+      clearRetry()
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        return
+      }
       try {
         ws = new WebSocket(toWsUrl(effectiveServerUrl, profile.myCode))
       } catch {
         setConnected(false)
+        scheduleReconnect()
         return
       }
 
       ws.onopen = () => {
         if (closed) return
+        retryAttempt = 0
         setConnected(true)
         void syncInbox()
       }
@@ -253,9 +285,10 @@ export function useMailbox(): UseMailboxResult {
       }
 
       ws.onclose = () => {
+        ws = null
         if (closed) return
         setConnected(false)
-        retryTimer = window.setTimeout(connect, 5000)
+        scheduleReconnect()
       }
 
       ws.onerror = () => {
@@ -263,11 +296,27 @@ export function useMailbox(): UseMailboxResult {
       }
     }
 
+    const handleOnline = (): void => {
+      if (closed) return
+      retryAttempt = 0
+      connect()
+    }
+
+    const handleOffline = (): void => {
+      clearRetry()
+      setConnected(false)
+      ws?.close()
+    }
+
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
     connect()
 
     return () => {
       closed = true
-      if (retryTimer !== null) window.clearTimeout(retryTimer)
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+      clearRetry()
       ws?.close()
     }
   }, [effectiveServerUrl, hydrated, persistLetters, profile.myCode])

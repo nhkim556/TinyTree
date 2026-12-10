@@ -559,6 +559,15 @@ function registerIpc(): void {
     return settingsStore?.update(patch)
   })
 
+  ipcMain.handle('settings:get-auto-launch', () => {
+    return getAutoLaunchEnabled()
+  })
+
+  ipcMain.handle('settings:set-auto-launch', (_event, enabled: boolean) => {
+    setAutoLaunchEnabled(Boolean(enabled))
+    return getAutoLaunchEnabled()
+  })
+
   ipcMain.handle('update:check', async () => {
     return checkLatestRelease()
   })
@@ -612,6 +621,19 @@ if (!gotLock) {
     scheduleStore = new ScheduleStore(userDataDir)
     mailboxStore = new MailboxStore(userDataDir)
     settingsStore = new SettingsStore(userDataDir)
+
+    const initialSettings = settingsStore.read()
+    if (!initialSettings.autoLaunchInitialized) {
+      if (app.isPackaged && (process.platform === 'win32' || process.platform === 'darwin')) {
+        try {
+          app.setLoginItemSettings({ openAtLogin: true })
+        } catch {
+          // Ignore on unsupported environments
+        }
+      }
+      settingsStore.update({ autoLaunchInitialized: true })
+    }
+
     registerIpc()
     mainWindow = createOverlayWindow()
 

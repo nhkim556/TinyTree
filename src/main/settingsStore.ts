@@ -37,7 +37,8 @@ export function createDefaultSettings(): AppSettings {
       scale: 1,
       dndEnabled: false
     },
-    hasSeenOnboarding: false
+    hasSeenOnboarding: false,
+    autoLaunchInitialized: false
   }
 }
 
@@ -147,7 +148,11 @@ function sanitizeSettings(raw: Partial<AppSettings>): AppSettings {
     hasSeenOnboarding:
       typeof raw.hasSeenOnboarding === 'boolean'
         ? raw.hasSeenOnboarding
-        : defaults.hasSeenOnboarding
+        : defaults.hasSeenOnboarding,
+    autoLaunchInitialized:
+      typeof raw.autoLaunchInitialized === 'boolean'
+        ? raw.autoLaunchInitialized
+        : defaults.autoLaunchInitialized
   }
 }
 

@@ -182,6 +182,7 @@ export interface AppSettings {
   wellness: WellnessConfig
   display: DisplaySettings
   hasSeenOnboarding: boolean
+  autoLaunchInitialized: boolean
 }
 
 export interface TinyTreeBackupBundle {
@@ -218,6 +219,8 @@ export interface TinyTreeBridge {
   saveLetters: (letters: Letter[]) => Promise<Letter[]>
   getSettings: () => Promise<AppSettings>
   saveSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>
+  getAutoLaunch: () => Promise<boolean>
+  setAutoLaunch: (enabled: boolean) => Promise<boolean>
   fetchCalendarIcs: (url: string) => Promise<{ ok: boolean; icsText?: string; error?: string }>
   checkForUpdate: () => Promise<UpdateInfo>
   openExternalUrl: (url: string) => void

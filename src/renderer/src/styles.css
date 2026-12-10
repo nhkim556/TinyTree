@@ -1351,6 +1351,10 @@ body,
   line-height: 1.4;
 }
 
+.onboarding-autolaunch {
+  margin-bottom: 8px;
+}
+
 .onboarding-footer {
   display: flex;
   align-items: center;

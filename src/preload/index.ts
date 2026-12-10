@@ -88,6 +88,12 @@ const bridge: TinyTreeBridge = {
   saveSettings: (patch: Partial<AppSettings>): Promise<AppSettings> => {
     return ipcRenderer.invoke('settings:save', patch)
   },
+  getAutoLaunch: (): Promise<boolean> => {
+    return ipcRenderer.invoke('settings:get-auto-launch')
+  },
+  setAutoLaunch: (enabled: boolean): Promise<boolean> => {
+    return ipcRenderer.invoke('settings:set-auto-launch', enabled)
+  },
   fetchCalendarIcs: (
     url: string
   ): Promise<{ ok: boolean; icsText?: string; error?: string }> => {
