@@ -30,8 +30,10 @@
   - GitHub Releases **새 버전 자동 알림 배지** + 첫 실행 3초 가이드
 
 ## 다운로드 및 설치
-[GitHub Releases](https://github.com/nhkim556/TinyTree/releases/latest)에서 OS에 맞는 설치 파일을 받아 실행하세요.
-- **Windows**: `TinyTree Setup *.exe` (코드 서명 전이라 SmartScreen 경고 시 **추가 정보 → 실행** 클릭)
+[GitHub Releases](https://github.com/nhkim556/TinyTree/releases/latest)에서 **내 PC에 맞는 설치 파일 1개만** 받아 실행하세요.
+- **Windows**: **`TinyTree-Setup-*.exe`**
+  - 코드 서명 전이라 SmartScreen 경고 시 **추가 정보 → 실행** 클릭
+  - `v1.0.4`부터는 설치 후 다음 버전(`v1.0.5+`)부터 앱이 백그라운드에서 변경분만 자동 업데이트합니다.
   - Windows 11 **스마트 앱 컨트롤**에서 차단되는 PC에서는 아래 PowerShell 직접 실행(공식 서명된 `electron.exe` 사용)을 이용해 주세요:
   ```powershell
   git clone https://github.com/nhkim556/TinyTree.git && cd TinyTree
@@ -39,9 +41,11 @@
   Start-Process -FilePath ".\node_modules\electron\dist\electron.exe" -ArgumentList "."
   ```
 - **macOS**:
-  - Apple Silicon (M1~M4): `TinyTree-*-arm64.dmg`
-  - Intel Mac: `TinyTree-*.dmg`
+  - Apple Silicon (M1~M4): **`TinyTree-*-arm64.dmg`**
+  - Intel Mac: **`TinyTree-*.dmg`**
   - 처음 실행 시 `시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기`
+- **참고 (`latest.yml`, `*.exe.blockmap` 파일은 안 받으셔도 돼요!)**:
+  - Windows 자동 업데이트 시 앱이 최신 버전과 변경점을 확인하기 위해 내부적으로 읽는 보조 파일입니다. 직접 다운로드할 필요가 없습니다.
 
 ## 개발 & 검증 하네스 명령어
 ```bash

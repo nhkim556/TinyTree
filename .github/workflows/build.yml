@@ -100,11 +100,13 @@ jobs:
             - **⚙️ 데스크톱 편의**:
               - 1줄 하단 컨트롤 + 4방향 드래그 이동, PC 시작 시 자동 실행, 통합 설정 저장 + JSON 백업/복원, `Ctrl+Shift+T` 숨기기/보이기
 
-            ### 설치 파일 안내
-            - **Windows**: `TinyTree-Setup-*.exe`
+            ### 설치 파일 안내 (내 PC에 맞는 파일 1개만 받으세요!)
+            - **Windows**: **`TinyTree-Setup-*.exe`**
               - 코드 서명 전이라 SmartScreen 경고 시 **추가 정보 → 실행**을 눌러 진행해 주세요.
-              - `v1.0.4`부터는 설치 후 다음 버전(`v1.0.5+`)부터 자동으로 업데이트됩니다.
+              - `v1.0.4`를 한 번 설치해 두시면 다음 버전(`v1.0.5+`)부터 앱이 자동으로 업데이트됩니다.
             - **macOS**:
-              - Apple Silicon (M1~M4): `TinyTree-*-arm64.dmg`
-              - Intel Mac: `TinyTree-*.dmg` (x64)
+              - Apple Silicon (M1~M4): **`TinyTree-*-arm64.dmg`**
+              - Intel Mac: **`TinyTree-*.dmg`** (x64)
               - 처음 실행 시 `시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기`로 실행해 주세요.
+            - **참고 (`latest.yml`, `*.exe.blockmap` 파일은 안 받으셔도 돼요!)**:
+              - Windows 앱이 백그라운드에서 최신 버전을 확인하고 변경된 부분만 빠르게 자동 업데이트할 때 참고하는 시스템 파일입니다. 일반 사용자는 무시하셔도 됩니다.
