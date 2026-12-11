@@ -1,0 +1,2092 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TinyTree — 소리 없이 화면 한켠을 지키는 작은 트리</title>
+    <meta
+      name="description"
+      content="직장인과 학생을 위한 100% 무음 픽셀 아트 데스크톱 트리 컴패니언. 할 일 게시판, 구글 캘린더 동기화, 무음 집중 타이머, 친구 우체통을 Windows와 macOS에서 만나보세요."
+    />
+    <meta property="og:title" content="TinyTree — A Silent Pixel Tree for Your Desk" />
+    <meta
+      property="og:description"
+      content="100% silent pixel-art desktop tree companion with notice-board todos, Google Calendar sync, silent Pomodoro, and friend mailbox for Windows & macOS."
+    />
+    <meta property="og:type" content="website" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' rx='4' fill='%231e5631'/%3E%3Crect x='7' y='1' width='2' height='2' fill='%23fde047'/%3E%3Crect x='6' y='3' width='4' height='2' fill='%2386efac'/%3E%3Crect x='4' y='5' width='8' height='3' fill='%234ade80'/%3E%3Crect x='3' y='8' width='10' height='3' fill='%2322c55e'/%3E%3Crect x='7' y='11' width='2' height='4' fill='%23d97706'/%3E%3C/svg%3E"
+    />
+    <style>
+      :root {
+        --bg: #faf7f2;
+        --bg-soft: #f2ece2;
+        --surface: #ffffff;
+        --surface-warm: #f6f1e8;
+        --ink: #18251d;
+        --ink-muted: #516157;
+        --ink-soft: #75847a;
+        --pine: #1e5631;
+        --pine-hover: #164226;
+        --pine-tint: #e8f1eb;
+        --amber: #b46d12;
+        --amber-soft: #fdf4e3;
+        --border: #e3dcd0;
+        --border-strong: #cfc5b4;
+        --stage-bg: #151f2d;
+        --stage-bg-2: #0e1622;
+        --radius-sm: 8px;
+        --radius-md: 14px;
+        --radius-lg: 20px;
+        --shadow-sm: 0 1px 2px rgba(24, 37, 29, 0.05), 0 6px 20px rgba(24, 37, 29, 0.04);
+        --shadow-stage: 0 22px 50px rgba(15, 23, 42, 0.22), 0 4px 12px rgba(15, 23, 42, 0.12);
+        --font-sans: -apple-system, BlinkMacSystemFont, 'Pretendard Variable', 'Pretendard',
+          'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', system-ui, sans-serif;
+        --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        background-color: var(--bg);
+        background-image: radial-gradient(rgba(24, 37, 29, 0.03) 1px, transparent 0);
+        background-size: 22px 22px;
+        color: var(--ink);
+        font-family: var(--font-sans);
+        font-size: 16px;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      button {
+        font: inherit;
+        color: inherit;
+      }
+
+      .container {
+        width: 100%;
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+
+      /* ── Header ── */
+      .site-header {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        background: rgba(250, 247, 242, 0.88);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .nav-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        height: 64px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 17px;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+        cursor: pointer;
+        background: none;
+        border: none;
+        padding: 0;
+      }
+
+      .brand-mark {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: var(--pine);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      }
+
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--ink-muted);
+      }
+
+      .nav-links a:hover,
+      .nav-links button:hover {
+        color: var(--ink);
+      }
+
+      .nav-link-btn {
+        background: none;
+        border: none;
+        padding: 0;
+        cursor: pointer;
+        color: inherit;
+        font-weight: 500;
+      }
+
+      .nav-link-btn.active {
+        color: var(--pine);
+        font-weight: 700;
+      }
+
+      .nav-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .lang-switch {
+        display: inline-flex;
+        padding: 2px;
+        border-radius: 999px;
+        background: var(--bg-soft);
+        border: 1px solid var(--border);
+      }
+
+      .lang-btn {
+        border: none;
+        background: transparent;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--ink-muted);
+        cursor: pointer;
+        transition: background 140ms ease, color 140ms ease;
+      }
+
+      .lang-btn.active {
+        background: var(--surface);
+        color: var(--ink);
+        box-shadow: 0 1px 2px rgba(24, 37, 29, 0.1);
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border-radius: 10px;
+        font-weight: 700;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: transform 140ms ease, background 140ms ease, border-color 140ms ease,
+          box-shadow 140ms ease;
+        white-space: nowrap;
+      }
+
+      .btn:active {
+        transform: translateY(1px);
+      }
+
+      .btn-sm {
+        padding: 8px 14px;
+        font-size: 13px;
+      }
+
+      .btn-lg {
+        padding: 13px 22px;
+        font-size: 15px;
+      }
+
+      .btn-primary {
+        background: var(--pine);
+        color: #f7fbf8;
+        box-shadow: 0 2px 6px rgba(30, 86, 49, 0.24);
+      }
+
+      .btn-primary:hover {
+        background: var(--pine-hover);
+      }
+
+      .btn-secondary {
+        background: var(--surface);
+        color: var(--ink);
+        border-color: var(--border-strong);
+      }
+
+      .btn-secondary:hover {
+        background: var(--surface-warm);
+        border-color: var(--ink-soft);
+      }
+
+      /* ── Hero ── */
+      .hero {
+        padding: 64px 0 72px;
+      }
+
+      .hero-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+        gap: 48px;
+        align-items: center;
+      }
+
+      .hero-eyebrow {
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--pine);
+        margin: 0 0 14px;
+      }
+
+      .hero-title {
+        margin: 0 0 18px;
+        font-size: clamp(32px, 4.4vw, 48px);
+        line-height: 1.18;
+        letter-spacing: -0.03em;
+        font-weight: 800;
+        color: var(--ink);
+        word-break: keep-all;
+      }
+
+      .hero-lead {
+        margin: 0 0 28px;
+        font-size: 17px;
+        line-height: 1.7;
+        color: var(--ink-muted);
+        max-width: 500px;
+        word-break: keep-all;
+      }
+
+      .hero-cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+
+      .hero-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        font-size: 13px;
+        color: var(--ink-soft);
+      }
+
+      .hero-meta a {
+        color: var(--ink-muted);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      .hero-meta a:hover {
+        color: var(--pine);
+      }
+
+      .version-tag {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--pine);
+        background: var(--pine-tint);
+        padding: 2px 8px;
+        border-radius: 6px;
+      }
+
+      /* ── Live Interactive Stage ── */
+      .demo-column {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+
+      .desktop-window {
+        width: 100%;
+        max-width: 430px;
+        border-radius: var(--radius-lg);
+        background: linear-gradient(165deg, var(--stage-bg) 0%, var(--stage-bg-2) 100%);
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        box-shadow: var(--shadow-stage);
+        overflow: hidden;
+      }
+
+      .desktop-chrome {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px;
+        background: rgba(15, 23, 42, 0.65);
+        border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+        font-size: 12px;
+        color: #94a3b8;
+      }
+
+      .chrome-dots {
+        display: inline-flex;
+        gap: 6px;
+      }
+
+      .chrome-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: rgba(148, 163, 184, 0.35);
+      }
+
+      .demo-stage-body {
+        position: relative;
+        padding: 18px 12px 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-height: 332px;
+        justify-content: flex-end;
+      }
+
+      .demo-speech {
+        position: absolute;
+        top: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 10;
+        width: max-content;
+        max-width: calc(100% - 24px);
+        padding: 6px 12px;
+        border-radius: 9px;
+        background: rgba(15, 23, 42, 0.94);
+        border: 1.5px solid #334155;
+        color: #f8fafc;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.35;
+        text-align: center;
+        word-break: keep-all;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+        transition: opacity 180ms ease;
+      }
+
+      .demo-speech.urgent {
+        background: rgba(127, 29, 29, 0.96);
+        border-color: #fde047;
+        color: #fef9c3;
+      }
+
+      .demo-scene-wrap {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 364px;
+        max-width: 100%;
+      }
+
+      .demo-dday {
+        position: absolute;
+        left: 28px;
+        bottom: 184px;
+        z-index: 8;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        border: 1.5px solid rgba(250, 204, 21, 0.65);
+        background: rgba(15, 23, 42, 0.86);
+        color: #fef9c3;
+        font-size: 10.5px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .demo-dday-num {
+        font-family: var(--font-mono);
+        color: #fde047;
+      }
+
+      .demo-canvas {
+        display: block;
+        width: 320px;
+        height: 256px;
+        max-width: 100%;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        cursor: pointer;
+      }
+
+      .demo-dock {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        width: 364px;
+        max-width: 100%;
+        gap: 3px;
+        padding: 10px 2px 2px;
+        margin-top: -14px;
+      }
+
+      .demo-pill {
+        border: 1.5px solid rgba(148, 163, 184, 0.42);
+        background: rgba(15, 23, 42, 0.88);
+        color: #e2e8f0;
+        border-radius: 999px;
+        padding: 3px 6px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: border-color 120ms ease, color 120ms ease;
+      }
+
+      .demo-pill:hover {
+        border-color: #4ade80;
+        color: #ffffff;
+      }
+
+      .demo-pill.dnd-active {
+        border-color: #f59e0b;
+        background: rgba(120, 53, 15, 0.92);
+        color: #fef3c7;
+      }
+
+      .demo-pill.mail-alert {
+        border-color: #38bdf8;
+        color: #e0f2fe;
+      }
+
+      .demo-collapsed {
+        display: none;
+        padding: 18px 0 8px;
+      }
+
+      .demo-collapsed.show {
+        display: flex;
+      }
+
+      .demo-caption {
+        margin-top: 12px;
+        font-size: 13px;
+        color: var(--ink-soft);
+        text-align: center;
+      }
+
+      /* ── Sections ── */
+      .section {
+        padding: 68px 0;
+        border-top: 1px solid var(--border);
+      }
+
+      .section-header {
+        max-width: 620px;
+        margin-bottom: 40px;
+      }
+
+      .section-kicker {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--pine);
+        margin: 0 0 8px;
+      }
+
+      .section-title {
+        margin: 0 0 10px;
+        font-size: clamp(24px, 3vw, 32px);
+        line-height: 1.25;
+        letter-spacing: -0.025em;
+        font-weight: 800;
+        word-break: keep-all;
+      }
+
+      .section-desc {
+        margin: 0;
+        font-size: 15.5px;
+        color: var(--ink-muted);
+        word-break: keep-all;
+      }
+
+      /* ── Feature Editorial Grid (2x2 clean, spacious, no cliché icon-bento) ── */
+      .feature-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+      }
+
+      .feature-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 26px;
+        box-shadow: var(--shadow-sm);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .feature-num {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--amber);
+      }
+
+      .feature-card h3 {
+        margin: 0;
+        font-size: 19px;
+        letter-spacing: -0.02em;
+        line-height: 1.35;
+        word-break: keep-all;
+      }
+
+      .feature-card p {
+        margin: 0;
+        font-size: 14.5px;
+        color: var(--ink-muted);
+        line-height: 1.65;
+        word-break: keep-all;
+      }
+
+      .feature-meta-row {
+        margin-top: auto;
+        padding-top: 12px;
+        border-top: 1px solid var(--bg-soft);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        font-size: 12.5px;
+        color: var(--ink-soft);
+      }
+
+      .kbd {
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+        padding: 2px 7px;
+        border-radius: 5px;
+        background: var(--surface-warm);
+        border: 1px solid var(--border);
+        color: var(--ink);
+      }
+
+      /* ── Steps ── */
+      .steps-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px;
+      }
+
+      .step-card {
+        background: var(--surface-warm);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 22px;
+      }
+
+      .step-index {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--pine);
+        margin-bottom: 8px;
+      }
+
+      .step-card h3 {
+        margin: 0 0 8px;
+        font-size: 17px;
+        letter-spacing: -0.015em;
+      }
+
+      .step-card p {
+        margin: 0;
+        font-size: 14px;
+        color: var(--ink-muted);
+        word-break: keep-all;
+      }
+
+      /* ── Download Section ── */
+      .download-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+      }
+
+      .download-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 28px;
+        box-shadow: var(--shadow-sm);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .download-card-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .download-card h3 {
+        margin: 0;
+        font-size: 20px;
+        letter-spacing: -0.02em;
+      }
+
+      .download-sub {
+        font-size: 13px;
+        color: var(--ink-soft);
+      }
+
+      .download-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .install-note {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.6;
+        color: var(--ink-muted);
+        background: var(--surface-warm);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 10px 12px;
+        word-break: keep-all;
+      }
+
+      /* ── Privacy Policy View ── */
+      .view-hidden {
+        display: none;
+      }
+
+      .privacy-page {
+        padding: 48px 0 84px;
+      }
+
+      .privacy-shell {
+        max-width: 760px;
+        margin: 0 auto;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 40px;
+        box-shadow: var(--shadow-sm);
+      }
+
+      .privacy-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--pine);
+        background: none;
+        border: none;
+        padding: 0;
+        margin-bottom: 20px;
+        cursor: pointer;
+      }
+
+      .privacy-shell h1 {
+        margin: 0 0 8px;
+        font-size: 28px;
+        letter-spacing: -0.025em;
+      }
+
+      .privacy-updated {
+        margin: 0 0 28px;
+        font-size: 13px;
+        color: var(--ink-soft);
+      }
+
+      .privacy-shell h2 {
+        margin: 26px 0 10px;
+        font-size: 18px;
+        letter-spacing: -0.015em;
+        color: var(--ink);
+      }
+
+      .privacy-shell p,
+      .privacy-shell li {
+        font-size: 14.5px;
+        color: var(--ink-muted);
+        line-height: 1.72;
+        word-break: keep-all;
+      }
+
+      .privacy-shell ul {
+        padding-left: 20px;
+        margin: 8px 0 14px;
+      }
+
+      .privacy-callout {
+        margin: 16px 0;
+        padding: 14px 16px;
+        border-radius: var(--radius-sm);
+        background: var(--pine-tint);
+        border: 1px solid #c9decb;
+        color: var(--ink);
+        font-size: 14px;
+      }
+
+      /* ── Footer ── */
+      .site-footer {
+        border-top: 1px solid var(--border);
+        padding: 28px 0 40px;
+        font-size: 13.5px;
+        color: var(--ink-soft);
+      }
+
+      .footer-inner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+      }
+
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 18px;
+      }
+
+      .footer-links a:hover,
+      .footer-links button:hover {
+        color: var(--ink);
+      }
+
+      @media (max-width: 860px) {
+        .hero {
+          padding: 40px 0 52px;
+        }
+        .hero-grid,
+        .feature-grid,
+        .steps-grid,
+        .download-grid {
+          grid-template-columns: 1fr;
+        }
+        .hero-grid {
+          gap: 36px;
+        }
+        .nav-links {
+          display: none;
+        }
+        .privacy-shell {
+          padding: 26px 20px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-inner">
+        <button type="button" class="brand" id="brand-home" aria-label="TinyTree Home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges">
+              <rect x="7" y="1" width="2" height="2" fill="#fde047" />
+              <rect x="6" y="3" width="4" height="2" fill="#86efac" />
+              <rect x="4" y="5" width="8" height="3" fill="#4ade80" />
+              <rect x="3" y="8" width="10" height="3" fill="#22c55e" />
+              <rect x="7" y="11" width="2" height="4" fill="#d97706" />
+            </svg>
+          </span>
+          <span>TinyTree</span>
+        </button>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#features" id="nav-features" data-i18n="nav.features">주요 기능</a>
+          <a href="#how" id="nav-how" data-i18n="nav.how">사용 방법</a>
+          <a href="#download" id="nav-download" data-i18n="nav.download">다운로드</a>
+          <button type="button" class="nav-link-btn" id="nav-privacy" data-i18n="nav.privacy">
+            개인정보처리방침
+          </button>
+        </nav>
+
+        <div class="nav-actions">
+          <div class="lang-switch" role="group" aria-label="Language switcher">
+            <button type="button" class="lang-btn active" id="lang-ko">KO</button>
+            <button type="button" class="lang-btn" id="lang-en">EN</button>
+          </div>
+          <a href="#download" class="btn btn-primary btn-sm" id="header-dl-btn" data-i18n="nav.cta">
+            무료 다운로드
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <!-- ═══════════════ LANDING VIEW ═══════════════ -->
+    <main id="landing-view">
+      <section class="hero">
+        <div class="container hero-grid">
+          <div>
+            <p class="hero-eyebrow" data-i18n="hero.eyebrow">100% 무음 데스크톱 컴패니언</p>
+            <h1 class="hero-title" data-i18n="hero.title">
+              소리 없이 화면 한켠을 지키는 나만의 작은 트리
+            </h1>
+            <p class="hero-lead" data-i18n="hero.lead">
+              직장인과 학생을 위해 만들었어요. 일하는 시간 동안 천천히 꾸며지는 픽셀 나무 옆에서
+              할 일, 구글 캘린더 일정, 집중 타이머, 친구 편지를 조용하게 챙겨보세요.
+            </p>
+
+            <div class="hero-cta-row">
+              <a
+                id="primary-download-btn"
+                class="btn btn-primary btn-lg"
+                href="https://github.com/nhkim556/TinyTree/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span id="primary-download-label">Windows용 다운로드 (.exe)</span>
+              </a>
+              <a href="#features" class="btn btn-secondary btn-lg" data-i18n="hero.secondary">
+                기능 살펴보기
+              </a>
+            </div>
+
+            <div class="hero-meta">
+              <span class="version-tag" id="release-version-badge">v1.0.4</span>
+              <span data-i18n="hero.metaFree">무료 · 회원가입 없음 · Windows & macOS</span>
+              <a href="#download" data-i18n="hero.allPlatforms">다른 OS 선택</a>
+            </div>
+          </div>
+
+          <!-- Interactive Pixel-Art TinyTree Demo -->
+          <div class="demo-column">
+            <div class="desktop-window" aria-label="Interactive TinyTree preview">
+              <div class="desktop-chrome">
+                <span class="chrome-dots" aria-hidden="true">
+                  <span class="chrome-dot"></span>
+                  <span class="chrome-dot"></span>
+                  <span class="chrome-dot"></span>
+                </span>
+                <span id="demo-chrome-title" data-i18n="demo.chromeTitle">
+                  라이브 데모 · 직접 클릭해 보세요
+                </span>
+                <span style="font-family: var(--font-mono); font-size: 11px">100% Silent</span>
+              </div>
+
+              <div class="demo-stage-body">
+                <div class="demo-speech" id="demo-speech">
+                  🎄 트리를 누르거나 게시판·가로등·우체통을 클릭해 보세요!
+                </div>
+
+                <div class="demo-scene-wrap" id="demo-scene-wrap">
+                  <button
+                    type="button"
+                    class="demo-dday"
+                    id="demo-dday"
+                    title="D-Day"
+                  >
+                    <span id="demo-dday-title">크리스마스</span>
+                    <span class="demo-dday-num" id="demo-dday-num">D-14</span>
+                  </button>
+
+                  <canvas
+                    id="hero-canvas"
+                    class="demo-canvas"
+                    width="160"
+                    height="128"
+                  ></canvas>
+
+                  <div class="demo-dock" id="demo-dock">
+                    <button
+                      type="button"
+                      class="demo-pill"
+                      id="demo-move"
+                      title="드래그하여 위치 이동"
+                      aria-label="Move"
+                    >
+                      <svg
+                        viewBox="0 0 16 16"
+                        width="12"
+                        height="12"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M8 1.5v13M1.5 8h13" />
+                        <path d="M5.7 3.8 8 1.5l2.3 2.3" />
+                        <path d="M5.7 12.2 8 14.5l2.3-2.3" />
+                        <path d="M3.8 5.7 1.5 8l2.3 2.3" />
+                        <path d="M12.2 5.7 14.5 8l-2.3 2.3" />
+                      </svg>
+                    </button>
+                    <button type="button" class="demo-pill" id="demo-theme">🎄</button>
+                    <button type="button" class="demo-pill mail-alert" id="demo-mail">📮 1</button>
+                    <button type="button" class="demo-pill" id="demo-todo">📋 2</button>
+                    <button type="button" class="demo-pill" id="demo-cal">📅 2</button>
+                    <button type="button" class="demo-pill" id="demo-dnd">🔕</button>
+                    <span class="demo-pill" id="demo-clock">14:30</span>
+                    <button type="button" class="demo-pill" id="demo-hide">🙈</button>
+                  </div>
+                </div>
+
+                <div class="demo-collapsed" id="demo-collapsed">
+                  <button type="button" class="demo-pill" id="demo-reopen">🎄 열기</button>
+                </div>
+              </div>
+            </div>
+            <p class="demo-caption" data-i18n="demo.caption">
+              트리(꾸미기) · 게시판(할 일) · 가로등(일정/집중) · 우체통(편지) · 🎄/🌸 테마 전환
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Features ── -->
+      <section class="section" id="features">
+        <div class="container">
+          <div class="section-header">
+            <p class="section-kicker" data-i18n="features.kicker">Core Features</p>
+            <h2 class="section-title" data-i18n="features.title">
+              업무와 공부를 방해하지 않는 4가지 조용한 기능
+            </h2>
+            <p class="section-desc" data-i18n="features.desc">
+              화려한 알림 대신 꼭 필요한 순간에만 살짝 반짝입니다. 사무실에서도 도서관에서도
+              부담 없이 켜둘 수 있어요.
+            </p>
+          </div>
+
+          <div class="feature-grid">
+            <article class="feature-card">
+              <span class="feature-num">01</span>
+              <h3 data-i18n="f1.title">100% 무음 · 회의 중 방해금지 모드</h3>
+              <p data-i18n="f1.body">
+                어떤 소리도 내지 않아요. 빈 공간은 뒤 창으로 클릭이 통과되고, 화면 공유가 필요할
+                땐 단축키 한 번으로 알림·불꽃놀이·배지를 즉시 숨길 수 있어요.
+              </p>
+              <div class="feature-meta-row">
+                <span class="kbd">Ctrl+Shift+T</span>
+                <span data-i18n="f1.k1">숨기기/보이기</span>
+                <span class="kbd">Ctrl+Shift+D</span>
+                <span data-i18n="f1.k2">방해금지(회의)</span>
+              </div>
+            </article>
+
+            <article class="feature-card">
+              <span class="feature-num">02</span>
+              <h3 data-i18n="f2.title">할 일 게시판 & 멀티 D-Day 관리</h3>
+              <p data-i18n="f2.body">
+                눈사람 옆 아담한 나무 게시판에 오늘의 할 일을 포스트잇처럼 붙여두세요. 완료 체크할
+                때마다 작은 불꽃이 축하해 주고, 시험·휴가·기념일 D-Day도 최대 10개까지 관리해요.
+              </p>
+              <div class="feature-meta-row">
+                <span data-i18n="f2.meta">실시간 포스트잇 · 대표 D-Day 고정 · 물/스트레칭 알림</span>
+              </div>
+            </article>
+
+            <article class="feature-card">
+              <span class="feature-num">03</span>
+              <h3 data-i18n="f3.title">구글 캘린더 동기화 & 무음 집중 타이머</h3>
+              <p data-i18n="f3.body">
+                가로등 시계를 클릭해 구글 계정(읽기 전용)이나 iCal 주소로 오늘 일정을 10분마다 자동
+                불러오세요. 회의 직전엔 1분 불꽃과 2분 상단 배너로, 집중할 땐 25/5분 포모도로로
+                도와드려요.
+              </p>
+              <div class="feature-meta-row">
+                <span data-i18n="f3.meta">Google OAuth 읽기 전용 · 매일/평일 반복 · 25/5 포모도로</span>
+              </div>
+            </article>
+
+            <article class="feature-card">
+              <span class="feature-num">04</span>
+              <h3 data-i18n="f4.title">로그인 없는 친구 우체통 & 사계절 테마</h3>
+              <p data-i18n="f4.body">
+                앱 설치 시 발급되는 나만의 코드(TREE-XXXX)로 동료나 친구에게 짧은 응원을 주고받아요.
+                겨울 크리스마스 트리와 봄 벚꽃나무 테마를 언제든 전환할 수 있어요.
+              </p>
+              <div class="feature-meta-row">
+                <span data-i18n="f4.meta">친구 별명 주소록 · 안심 익명 응원 · 겨울 & 봄 테마</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── How It Works ── -->
+      <section class="section" id="how">
+        <div class="container">
+          <div class="section-header">
+            <p class="section-kicker" data-i18n="how.kicker">Quick Start</p>
+            <h2 class="section-title" data-i18n="how.title">설치부터 사용까지 30초면 충분해요</h2>
+          </div>
+
+          <div class="steps-grid">
+            <div class="step-card">
+              <div class="step-index">STEP 01</div>
+              <h3 data-i18n="s1.title">OS에 맞는 파일 하나만 실행</h3>
+              <p data-i18n="s1.body">
+                회원가입이나 복잡한 설정 없이 설치 파일 하나만 실행하면 바로 작업표시줄 위에 작은
+                트리가 자리 잡아요. Windows는 v1.0.4부터 자동 업데이트를 지원합니다.
+              </p>
+            </div>
+            <div class="step-card">
+              <div class="step-index">STEP 02</div>
+              <h3 data-i18n="s2.title">내 근무·공부 시간 설정</h3>
+              <p data-i18n="s2.body">
+                트리를 클릭해 하루 시작과 종료 시간을 맞춰두세요. 시간이 흐를수록 엘프와 새들이
+                트리를 꾸미고, 퇴근/종료 시각에 맞춰 2분간 축하 불꽃놀이를 열어줘요.
+              </p>
+            </div>
+            <div class="step-card">
+              <div class="step-index">STEP 03</div>
+              <h3 data-i18n="s3.title">내 PC 안에 안전하게 보관</h3>
+              <p data-i18n="s3.body">
+                일정, 할 일, D-Day, 설정은 모두 내 컴퓨터 안에 저장돼요. 트레이 메뉴에서 언제든
+                JSON 파일로 백업하거나 다른 PC로 옮길 수 있어요.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Download ── -->
+      <section class="section" id="download">
+        <div class="container">
+          <div class="section-header">
+            <p class="section-kicker" data-i18n="dl.kicker">Download</p>
+            <h2 class="section-title" data-i18n="dl.title">지금 바로 내 책상 위에 올려보세요</h2>
+            <p class="section-desc" data-i18n="dl.desc">
+              GitHub Releases에서 최신 버전을 자동으로 연결합니다. 내 PC에 맞는 파일 하나만 받으시면
+              돼요.
+            </p>
+          </div>
+
+          <div class="download-grid">
+            <div class="download-card">
+              <div class="download-card-head">
+                <h3>Windows</h3>
+                <span class="download-sub" id="win-version-sub">v1.0.4 · Windows 10 / 11</span>
+              </div>
+              <div class="download-actions">
+                <a
+                  id="dl-win-btn"
+                  class="btn btn-primary btn-lg"
+                  href="https://github.com/nhkim556/TinyTree/releases/download/v1.0.4/TinyTree-Setup-1.0.4.exe"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-i18n="dl.winBtn"
+                >
+                  Windows 설치 파일 (.exe)
+                </a>
+              </div>
+              <p class="install-note" data-i18n="dl.winNote">
+                코드 서명 준비 중이라 처음 실행 시 Windows SmartScreen 안내가 뜰 수 있어요.
+                <strong>추가 정보 → 실행</strong>을 누르시면 설치되며, v1.0.4 설치 후 다음
+                버전부터는 자동으로 업데이트됩니다.
+              </p>
+            </div>
+
+            <div class="download-card">
+              <div class="download-card-head">
+                <h3>macOS</h3>
+                <span class="download-sub" id="mac-version-sub">v1.0.4 · Apple Silicon & Intel</span>
+              </div>
+              <div class="download-actions">
+                <a
+                  id="dl-mac-arm-btn"
+                  class="btn btn-primary btn-lg"
+                  href="https://github.com/nhkim556/TinyTree/releases/download/v1.0.4/TinyTree-1.0.4-arm64.dmg"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-i18n="dl.macArmBtn"
+                >
+                  Apple Silicon (M1~M4)
+                </a>
+                <a
+                  id="dl-mac-x64-btn"
+                  class="btn btn-secondary btn-lg"
+                  href="https://github.com/nhkim556/TinyTree/releases/download/v1.0.4/TinyTree-1.0.4.dmg"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-i18n="dl.macIntelBtn"
+                >
+                  Intel Mac (.dmg)
+                </a>
+              </div>
+              <p class="install-note" data-i18n="dl.macNote">
+                처음 실행 시 macOS 보안 안내가 뜨면 <strong>시스템 설정 → 개인정보 보호 및 보안 →
+                확인 없이 열기</strong>를 눌러 실행해 주세요.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ═══════════════ PRIVACY POLICY VIEW (/privacy & #privacy) ═══════════════ -->
+    <main id="privacy-view" class="privacy-page view-hidden" aria-label="Privacy Policy">
+      <div class="container">
+        <article class="privacy-shell">
+          <button type="button" class="privacy-back" id="privacy-back-btn">
+            <span aria-hidden="true">←</span>
+            <span data-i18n="privacy.back">TinyTree 소개로 돌아가기</span>
+          </button>
+
+          <h1 data-i18n="privacy.title">TinyTree 개인정보처리방침</h1>
+          <p class="privacy-updated" data-i18n="privacy.updated">
+            시행일: 2026년 12월 10일 · 적용 대상: TinyTree 데스크톱 앱(Windows / macOS) 및 웹사이트
+          </p>
+
+          <div class="privacy-callout" data-i18n="privacy.summary">
+            TinyTree는 회원가입, 광고, 행동 추적(Analytics)이 없는 로컬 우선(Local-First) 데스크톱
+            앱입니다. 사용자가 직접 Google 캘린더 연동이나 우체통 기능을 사용할 때만 최소한의
+            데이터를 안전하게 처리합니다.
+          </div>
+
+          <h2 data-i18n="privacy.h1">1. 내 PC에 저장되는 데이터 (로컬 저장)</h2>
+          <p data-i18n="privacy.p1">
+            꾸미기 시간 설정, 멀티 D-Day, 오늘의 할 일, 로컬 일정, 뽀모도로 통계, 테마·투명도·위치
+            설정은 모두 사용자의 컴퓨터 내부(OS 사용자 데이터 폴더)에만 저장되며 외부 서버로 전송되지
+            않습니다.
+          </p>
+
+          <h2 data-i18n="privacy.h2">2. Google 캘린더 연동 (Google API 제한적 사용 고지)</h2>
+          <p data-i18n="privacy.p2">
+            사용자가 선택적으로 Google 로그인(OAuth 2.0 PKCE)을 통해 Google 캘린더를 연결하는 경우,
+            TinyTree는 <strong>읽기 전용 권한(calendar.readonly)</strong>만 요청합니다.
+          </p>
+          <ul>
+            <li data-i18n="privacy.g1">
+              <strong>수집·조회 범위</strong>: 오늘 날짜의 기본 캘린더 일정 제목 및 시작 시각, 연결된
+              계정 표시용 이메일 주소만 조회합니다.
+            </li>
+            <li data-i18n="privacy.g2">
+              <strong>보관 및 암호화</strong>: OAuth 토큰은 외부 서버가 아닌 사용자 PC의 OS 보안
+              저장소(Windows DPAPI / macOS Keychain, Electron safeStorage)에 암호화되어 보관되며,
+              JSON 백업 파일에는 포함되지 않습니다.
+            </li>
+            <li data-i18n="privacy.g3">
+              <strong>제3자 제공 및 AI 학습 금지</strong>: Google API로부터 받은 정보는 일정 알림 표시
+              목적으로만 사용되며, 제3자에게 판매·공유하거나 광고·AI 모델 학습에 사용하지 않습니다.
+            </li>
+            <li data-i18n="privacy.g4">
+              <strong>연동 해제 및 삭제</strong>: 앱 내 [연동 해제] 버튼을 누르거나 Google 계정 보안
+              설정에서 권한을 철회하면 로컬 암호화 토큰이 즉시 삭제됩니다.
+            </li>
+          </ul>
+          <p data-i18n="privacy.googlePolicy">
+            TinyTree의 Google API 데이터 사용은 Google API 서비스 사용자 데이터 정책(제한적 사용 요구
+            사항 포함)을 준수합니다.
+          </p>
+
+          <h2 data-i18n="privacy.h3">3. 우체통 (실시간 편지) 기능</h2>
+          <p data-i18n="privacy.p3">
+            우체통 기능을 사용할 때 앱은 익명 랜덤 코드(TREE-XXXX), 사용자가 직접 입력한 닉네임,
+            그리고 전송한 편지 메시지를 TinyTree 우체국 서버(Google Cloud Run / 서울 리전)를 통해
+            수신자에게 전달합니다. 이메일·전화번호 등 개인 식별 정보는 수집하지 않습니다.
+          </p>
+
+          <h2 data-i18n="privacy.h4">4. 업데이트 확인 및 자동 업데이트</h2>
+          <p data-i18n="privacy.p4">
+            앱 실행 시 GitHub Releases에 새 버전이 있는지 확인하기 위해 버전 메타데이터(latest.yml
+            또는 GitHub Releases API)를 조회합니다. 이 과정에서 개인정보는 전송되지 않습니다.
+          </p>
+
+          <h2 data-i18n="privacy.h5">5. 문의 및 데이터 삭제 요청</h2>
+          <p data-i18n="privacy.p5">
+            개인정보 처리에 관한 문의나 데이터 삭제 요청은 GitHub 저장소 이슈
+            (github.com/nhkim556/TinyTree)를 통해 접수하실 수 있습니다.
+          </p>
+        </article>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>© 2026 TinyTree · Crafted quietly for calm desks.</span>
+        <div class="footer-links">
+          <a
+            href="https://github.com/nhkim556/TinyTree"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+          <a
+            href="https://github.com/nhkim556/TinyTree/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="footer.releases"
+          >
+            릴리즈 노트
+          </a>
+          <button type="button" class="nav-link-btn" id="footer-privacy" data-i18n="nav.privacy">
+            개인정보처리방침
+          </button>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      // ── Bilingual Dictionary (KO / EN) ──
+      const I18N = {
+        ko: {
+          'nav.features': '주요 기능',
+          'nav.how': '사용 방법',
+          'nav.download': '다운로드',
+          'nav.privacy': '개인정보처리방침',
+          'nav.cta': '무료 다운로드',
+          'hero.eyebrow': '100% 무음 데스크톱 컴패니언',
+          'hero.title': '소리 없이 화면 한켠을 지키는 나만의 작은 트리',
+          'hero.lead':
+            '직장인과 학생을 위해 만들었어요. 일하는 시간 동안 천천히 꾸며지는 픽셀 나무 옆에서 할 일, 구글 캘린더 일정, 집중 타이머, 친구 편지를 조용하게 챙겨보세요.',
+          'hero.secondary': '기능 살펴보기',
+          'hero.metaFree': '무료 · 회원가입 없음 · Windows & macOS',
+          'hero.allPlatforms': '다른 OS 선택',
+          'demo.chromeTitle': '라이브 데모 · 직접 클릭해 보세요',
+          'demo.caption':
+            '트리(꾸미기) · 게시판(할 일) · 가로등(일정/집중) · 우체통(편지) · 🎄/🌸 테마 전환',
+          'features.kicker': 'Core Features',
+          'features.title': '업무와 공부를 방해하지 않는 4가지 조용한 기능',
+          'features.desc':
+            '화려한 알림 대신 꼭 필요한 순간에만 살짝 반짝입니다. 사무실에서도 도서관에서도 부담 없이 켜둘 수 있어요.',
+          'f1.title': '100% 무음 · 회의 중 방해금지 모드',
+          'f1.body':
+            '어떤 소리도 내지 않아요. 빈 공간은 뒤 창으로 클릭이 통과되고, 화면 공유가 필요할 땐 단축키 한 번으로 알림·불꽃놀이·배지를 즉시 숨길 수 있어요.',
+          'f1.k1': '숨기기/보이기',
+          'f1.k2': '방해금지(회의)',
+          'f2.title': '할 일 게시판 & 멀티 D-Day 관리',
+          'f2.body':
+            '눈사람 옆 아담한 나무 게시판에 오늘의 할 일을 포스트잇처럼 붙여두세요. 완료 체크할 때마다 작은 불꽃이 축하해 주고, 시험·휴가·기념일 D-Day도 최대 10개까지 관리해요.',
+          'f2.meta': '실시간 포스트잇 · 대표 D-Day 고정 · 물/스트레칭 알림',
+          'f3.title': '구글 캘린더 동기화 & 무음 집중 타이머',
+          'f3.body':
+            '가로등 시계를 클릭해 구글 계정(읽기 전용)이나 iCal 주소로 오늘 일정을 10분마다 자동 불러오세요. 회의 직전엔 1분 불꽃과 2분 상단 배너로, 집중할 땐 25/5분 포모도로로 도와드려요.',
+          'f3.meta': 'Google OAuth 읽기 전용 · 매일/평일 반복 · 25/5 포모도로',
+          'f4.title': '로그인 없는 친구 우체통 & 사계절 테마',
+          'f4.body':
+            '앱 설치 시 발급되는 나만의 코드(TREE-XXXX)로 동료나 친구에게 짧은 응원을 주고받아요. 겨울 크리스마스 트리와 봄 벚꽃나무 테마를 언제든 전환할 수 있어요.',
+          'f4.meta': '친구 별명 주소록 · 안심 익명 응원 · 겨울 & 봄 테마',
+          'how.kicker': 'Quick Start',
+          'how.title': '설치부터 사용까지 30초면 충분해요',
+          's1.title': 'OS에 맞는 파일 하나만 실행',
+          's1.body':
+            '회원가입이나 복잡한 설정 없이 설치 파일 하나만 실행하면 바로 작업표시줄 위에 작은 트리가 자리 잡아요. Windows는 v1.0.4부터 자동 업데이트를 지원합니다.',
+          's2.title': '내 근무·공부 시간 설정',
+          's2.body':
+            '트리를 클릭해 하루 시작과 종료 시간을 맞춰두세요. 시간이 흐를수록 엘프와 새들이 트리를 꾸미고, 퇴근/종료 시각에 맞춰 2분간 축하 불꽃놀이를 열어줘요.',
+          's3.title': '내 PC 안에 안전하게 보관',
+          's3.body':
+            '일정, 할 일, D-Day, 설정은 모두 내 컴퓨터 안에 저장돼요. 트레이 메뉴에서 언제든 JSON 파일로 백업하거나 다른 PC로 옮길 수 있어요.',
+          'dl.kicker': 'Download',
+          'dl.title': '지금 바로 내 책상 위에 올려보세요',
+          'dl.desc':
+            'GitHub Releases에서 최신 버전을 자동으로 연결합니다. 내 PC에 맞는 파일 하나만 받으시면 돼요.',
+          'dl.winBtn': 'Windows 설치 파일 (.exe)',
+          'dl.winNote':
+            '코드 서명 준비 중이라 처음 실행 시 Windows SmartScreen 안내가 뜰 수 있어요. <strong>추가 정보 → 실행</strong>을 누르시면 설치되며, v1.0.4 설치 후 다음 버전부터는 자동으로 업데이트됩니다.',
+          'dl.macArmBtn': 'Apple Silicon (M1~M4)',
+          'dl.macIntelBtn': 'Intel Mac (.dmg)',
+          'dl.macNote':
+            '처음 실행 시 macOS 보안 안내가 뜨면 <strong>시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기</strong>를 눌러 실행해 주세요.',
+          'footer.releases': '릴리즈 노트',
+          'privacy.back': 'TinyTree 소개로 돌아가기',
+          'privacy.title': 'TinyTree 개인정보처리방침',
+          'privacy.updated':
+            '시행일: 2026년 12월 10일 · 적용 대상: TinyTree 데스크톱 앱(Windows / macOS) 및 웹사이트',
+          'privacy.summary':
+            'TinyTree는 회원가입, 광고, 행동 추적(Analytics)이 없는 로컬 우선(Local-First) 데스크톱 앱입니다. 사용자가 직접 Google 캘린더 연동이나 우체통 기능을 사용할 때만 최소한의 데이터를 안전하게 처리합니다.',
+          'privacy.h1': '1. 내 PC에 저장되는 데이터 (로컬 저장)',
+          'privacy.p1':
+            '꾸미기 시간 설정, 멀티 D-Day, 오늘의 할 일, 로컬 일정, 뽀모도로 통계, 테마·투명도·위치 설정은 모두 사용자의 컴퓨터 내부(OS 사용자 데이터 폴더)에만 저장되며 외부 서버로 전송되지 않습니다.',
+          'privacy.h2': '2. Google 캘린더 연동 (Google API 제한적 사용 고지)',
+          'privacy.p2':
+            '사용자가 선택적으로 Google 로그인(OAuth 2.0 PKCE)을 통해 Google 캘린더를 연결하는 경우, TinyTree는 <strong>읽기 전용 권한(calendar.readonly)</strong>만 요청합니다.',
+          'privacy.g1':
+            '<strong>수집·조회 범위</strong>: 오늘 날짜의 기본 캘린더 일정 제목 및 시작 시각, 연결된 계정 표시용 이메일 주소만 조회합니다.',
+          'privacy.g2':
+            '<strong>보관 및 암호화</strong>: OAuth 토큰은 외부 서버가 아닌 사용자 PC의 OS 보안 저장소(Windows DPAPI / macOS Keychain, Electron safeStorage)에 암호화되어 보관되며, JSON 백업 파일에는 포함되지 않습니다.',
+          'privacy.g3':
+            '<strong>제3자 제공 및 AI 학습 금지</strong>: Google API로부터 받은 정보는 일정 알림 표시 목적으로만 사용되며, 제3자에게 판매·공유하거나 광고·AI 모델 학습에 사용하지 않습니다.',
+          'privacy.g4':
+            '<strong>연동 해제 및 삭제</strong>: 앱 내 [연동 해제] 버튼을 누르거나 Google 계정 보안 설정에서 권한을 철회하면 로컬 암호화 토큰이 즉시 삭제됩니다.',
+          'privacy.googlePolicy':
+            'TinyTree의 Google API 데이터 사용은 Google API 서비스 사용자 데이터 정책(제한적 사용 요구 사항 포함)을 준수합니다.',
+          'privacy.h3': '3. 우체통 (실시간 편지) 기능',
+          'privacy.p3':
+            '우체통 기능을 사용할 때 앱은 익명 랜덤 코드(TREE-XXXX), 사용자가 직접 입력한 닉네임, 그리고 전송한 편지 메시지를 TinyTree 우체국 서버(Google Cloud Run / 서울 리전)를 통해 수신자에게 전달합니다. 이메일·전화번호 등 개인 식별 정보는 수집하지 않습니다.',
+          'privacy.h4': '4. 업데이트 확인 및 자동 업데이트',
+          'privacy.p4':
+            '앱 실행 시 GitHub Releases에 새 버전이 있는지 확인하기 위해 버전 메타데이터(latest.yml 또는 GitHub Releases API)를 조회합니다. 이 과정에서 개인정보는 전송되지 않습니다.',
+          'privacy.h5': '5. 문의 및 데이터 삭제 요청',
+          'privacy.p5':
+            '개인정보 처리에 관한 문의나 데이터 삭제 요청은 GitHub 저장소 이슈(github.com/nhkim556/TinyTree)를 통해 접수하실 수 있습니다.'
+        },
+        en: {
+          'nav.features': 'Features',
+          'nav.how': 'How It Works',
+          'nav.download': 'Download',
+          'nav.privacy': 'Privacy',
+          'nav.cta': 'Free Download',
+          'hero.eyebrow': '100% Silent Desktop Companion',
+          'hero.title': 'A silent pixel tree that keeps your desk calm',
+          'hero.lead':
+            'Built for office workers and students. Watch a tiny pixel tree decorate itself through your workday while quietly tracking todos, Google Calendar meetings, silent Pomodoro sessions, and friend notes.',
+          'hero.secondary': 'Explore features',
+          'hero.metaFree': 'Free · No sign-up · Windows & macOS',
+          'hero.allPlatforms': 'All downloads',
+          'demo.chromeTitle': 'Live Demo · Click any object',
+          'demo.caption':
+            'Click the tree, notice board, streetlamp clock, mailbox, or 🎄/🌸 theme switch',
+          'features.kicker': 'Core Features',
+          'features.title': 'Four quiet rituals that never interrupt your focus',
+          'features.desc':
+            'Zero audio, zero clutter. TinyTree stays completely out of your way until the exact moment you need a gentle visual cue.',
+          'f1.title': '100% Silent & Meeting Do-Not-Disturb',
+          'f1.body':
+            'No sound effects ever. Transparent empty space passes clicks straight to windows behind it, and one shortcut hides alerts, fireworks, and badges during screen shares.',
+          'f1.k1': 'Hide / Show',
+          'f1.k2': 'Do Not Disturb',
+          'f2.title': 'Notice Board Todos & Multi D-Day',
+          'f2.body':
+            'Pin today’s tasks as tiny sticky notes on the wooden notice board beside your snowman or bunny. Checking them off launches quiet fireworks, and you can track up to 10 D-Days.',
+          'f2.meta': 'Live sticky notes · Pinned D-Day · Silent hydration nudges',
+          'f3.title': 'Google Calendar Sync & Silent Pomodoro',
+          'f3.body':
+            'Click the vintage streetlamp to sync today’s Google Calendar events (read-only OAuth or private .ics) every 10 minutes, or run a quiet 25/5 focus timer right above your taskbar.',
+          'f3.meta': 'Read-only Google OAuth · Daily/Weekday repeat · Silent Pomodoro',
+          'f4.title': 'Account-Free Friend Mailbox & Seasonal Themes',
+          'f4.body':
+            'Exchange short notes with coworkers or friends using a simple TREE-XXXX code—no login required. Switch freely between Winter Christmas and Spring Sakura themes.',
+          'f4.meta': 'Friend address book · Safe anonymous cheers · Winter & Spring',
+          'how.kicker': 'Quick Start',
+          'how.title': 'Up and running in 30 seconds',
+          's1.title': 'Download one installer for your OS',
+          's1.body':
+            'No account creation or setup wizard. Run the installer and TinyTree perches quietly above your taskbar. Windows builds (v1.0.4+) support background auto-updates.',
+          's2.title': 'Set your workday or study hours',
+          's2.body':
+            'Click the tree to set your start and finish times. Elves and songbirds gradually decorate the tree across your day and celebrate with a 2-minute firework show at wrap-up.',
+          's3.title': 'Your data stays on your computer',
+          's3.body':
+            'Schedules, todos, D-Days, and preferences live locally on your PC. Export or restore everything as a single JSON backup anytime from the tray menu.',
+          'dl.kicker': 'Download',
+          'dl.title': 'Put a calm tiny tree on your desktop',
+          'dl.desc':
+            'Automatically linked to the latest GitHub Release. Just download the single installer for your platform.',
+          'dl.winBtn': 'Download for Windows (.exe)',
+          'dl.winNote':
+            'While code signing is pending, Windows SmartScreen may prompt on first launch—choose <strong>More info → Run anyway</strong>. Starting with v1.0.4, future Windows updates install automatically.',
+          'dl.macArmBtn': 'Apple Silicon (M1–M4)',
+          'dl.macIntelBtn': 'Intel Mac (.dmg)',
+          'dl.macNote':
+            'On first launch, if macOS Gatekeeper prompts, open <strong>System Settings → Privacy & Security → Open Anyway</strong>.',
+          'footer.releases': 'Release Notes',
+          'privacy.back': 'Back to TinyTree',
+          'privacy.title': 'TinyTree Privacy Policy',
+          'privacy.updated':
+            'Effective: December 10, 2026 · Applies to TinyTree Desktop App (Windows / macOS) & Website',
+          'privacy.summary':
+            'TinyTree is a local-first desktop app with no sign-up, no ads, and no analytics tracking. Minimal data is processed only when you explicitly enable optional Google Calendar sync or Friend Mailbox features.',
+          'privacy.h1': '1. Local-First Data Storage',
+          'privacy.p1':
+            'Decorating hours, D-Days, todos, local schedules, Pomodoro stats, theme, opacity, and window position are stored strictly inside your computer’s local OS application data directory and are never uploaded to external servers.',
+          'privacy.h2': '2. Google Calendar Integration (Google API Limited Use Disclosure)',
+          'privacy.p2':
+            'When you optionally sign in with Google (OAuth 2.0 PKCE) to view today’s meetings, TinyTree requests only the <strong>read-only scope (calendar.readonly)</strong>.',
+          'privacy.g1':
+            '<strong>Data Accessed</strong>: Event titles and start times for today from your primary calendar, plus your account email address solely to show which account is connected.',
+          'privacy.g2':
+            '<strong>Encrypted Local Storage</strong>: OAuth tokens are encrypted locally using your OS keystore (Windows DPAPI / macOS Keychain via Electron safeStorage), never sent to any TinyTree server, and excluded from JSON backups.',
+          'privacy.g3':
+            '<strong>No Sharing, Ads, or AI Training</strong>: Google user data is used exclusively to display your schedule reminders inside TinyTree. It is never sold, shared with third parties, or used for advertising or AI/ML model training.',
+          'privacy.g4':
+            '<strong>Revocation & Deletion</strong>: Clicking "Disconnect" inside TinyTree or revoking access in your Google Account security settings immediately deletes the locally stored encrypted token.',
+          'privacy.googlePolicy':
+            'TinyTree’s use and transfer of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.',
+          'privacy.h3': '3. Friend Mailbox (Optional Real-Time Notes)',
+          'privacy.p3':
+            'When using the optional mailbox, TinyTree relays your anonymous random code (TREE-XXXX), chosen nickname, and sent letters through the TinyTree Post Office server (Google Cloud Run, Seoul region). No email address, phone number, or real identity is collected.',
+          'privacy.h4': '4. Update Checks & Auto-Updates',
+          'privacy.p4':
+            'TinyTree checks GitHub Releases metadata (latest.yml or GitHub Releases API) to notify or deliver app updates. No personal information is transmitted during update checks.',
+          'privacy.h5': '5. Contact & Data Deletion Requests',
+          'privacy.p5':
+            'For privacy questions or deletion requests, please open an issue on our GitHub repository at github.com/nhkim556/TinyTree.'
+        }
+      }
+
+      let currentLang = 'ko'
+      let latestVersion = 'v1.0.4'
+      let detectedPlatform = 'win'
+
+      function detectPlatform() {
+        const ua = (navigator.userAgent || '').toLowerCase()
+        if (ua.includes('mac os') || ua.includes('macintosh')) return 'mac'
+        return 'win'
+      }
+
+      function getReleaseAssetUrls(verTag) {
+        const clean = verTag.replace(/^v/i, '')
+        const base = `https://github.com/nhkim556/TinyTree/releases/download/v${clean}`
+        return {
+          win: `${base}/TinyTree-Setup-${clean}.exe`,
+          macArm: `${base}/TinyTree-${clean}-arm64.dmg`,
+          macIntel: `${base}/TinyTree-${clean}.dmg`,
+          page: `https://github.com/nhkim556/TinyTree/releases/tag/v${clean}`
+        }
+      }
+
+      function updateDownloadLinks() {
+        const urls = getReleaseAssetUrls(latestVersion)
+        const primaryBtn = document.getElementById('primary-download-btn')
+        const primaryLabel = document.getElementById('primary-download-label')
+        const versionBadge = document.getElementById('release-version-badge')
+        const winBtn = document.getElementById('dl-win-btn')
+        const macArmBtn = document.getElementById('dl-mac-arm-btn')
+        const macIntelBtn = document.getElementById('dl-mac-x64-btn')
+        const winSub = document.getElementById('win-version-sub')
+        const macSub = document.getElementById('mac-version-sub')
+
+        versionBadge.textContent = latestVersion
+        winBtn.href = urls.win
+        macArmBtn.href = urls.macArm
+        macIntelBtn.href = urls.macIntel
+        winSub.textContent = `${latestVersion} · Windows 10 / 11`
+        macSub.textContent = `${latestVersion} · Apple Silicon & Intel`
+
+        if (detectedPlatform === 'mac') {
+          primaryBtn.href = urls.macArm
+          primaryLabel.textContent =
+            currentLang === 'ko'
+              ? `macOS용 다운로드 (Apple Silicon · ${latestVersion})`
+              : `Download for macOS (Apple Silicon · ${latestVersion})`
+        } else {
+          primaryBtn.href = urls.win
+          primaryLabel.textContent =
+            currentLang === 'ko'
+              ? `Windows용 다운로드 (${latestVersion} · .exe)`
+              : `Download for Windows (${latestVersion} · .exe)`
+        }
+      }
+
+      function applyLanguage(lang) {
+        currentLang = lang
+        document.documentElement.lang = lang
+        document.getElementById('lang-ko').classList.toggle('active', lang === 'ko')
+        document.getElementById('lang-en').classList.toggle('active', lang === 'en')
+
+        const dict = I18N[lang]
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          const key = el.getAttribute('data-i18n')
+          if (key && dict[key]) {
+            el.innerHTML = dict[key]
+          }
+        })
+
+        document.title =
+          lang === 'ko'
+            ? 'TinyTree — 소리 없이 화면 한켠을 지키는 작은 트리'
+            : 'TinyTree — A Silent Pixel Tree for Your Desk'
+
+        document.getElementById('demo-dday-title').textContent =
+          lang === 'ko' ? '크리스마스' : 'Christmas'
+        updateDownloadLinks()
+        refreshDemoSpeechDefault()
+      }
+
+      // ── View Routing (Landing <-> #privacy) ──
+      function setView(view) {
+        const landing = document.getElementById('landing-view')
+        const privacy = document.getElementById('privacy-view')
+        const navPrivacy = document.getElementById('nav-privacy')
+        const isPrivacy = view === 'privacy'
+        landing.classList.toggle('view-hidden', isPrivacy)
+        privacy.classList.toggle('view-hidden', !isPrivacy)
+        navPrivacy.classList.toggle('active', isPrivacy)
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      }
+
+      function syncRouteFromHash() {
+        if (window.location.hash === '#privacy') {
+          setView('privacy')
+        } else {
+          setView('landing')
+        }
+      }
+
+      document.getElementById('nav-privacy').onclick = () => {
+        window.location.hash = 'privacy'
+      }
+      document.getElementById('footer-privacy').onclick = () => {
+        window.location.hash = 'privacy'
+      }
+      document.getElementById('privacy-back-btn').onclick = () => {
+        window.location.hash = ''
+        setView('landing')
+      }
+      document.getElementById('brand-home').onclick = () => {
+        window.location.hash = ''
+        setView('landing')
+      }
+      ;['nav-features', 'nav-how', 'nav-download', 'header-dl-btn'].forEach((id) => {
+        document.getElementById(id).addEventListener('click', () => {
+          setView('landing')
+        })
+      })
+      window.addEventListener('hashchange', syncRouteFromHash)
+
+      document.getElementById('lang-ko').onclick = () => applyLanguage('ko')
+      document.getElementById('lang-en').onclick = () => applyLanguage('en')
+
+      // Quietly fetch latest GitHub Release tag (falls back cleanly to v1.0.4 offline)
+      detectedPlatform = detectPlatform()
+      fetch('https://api.github.com/repos/nhkim556/TinyTree/releases/latest', {
+        headers: { Accept: 'application/vnd.github+json' }
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data && typeof data.tag_name === 'string' && /^v\d+\.\d+\.\d+/.test(data.tag_name)) {
+            latestVersion = data.tag_name
+            updateDownloadLinks()
+          }
+        })
+        .catch(() => {})
+
+      // ── Live Interactive Pixel-Art TinyTree Demo ──
+      const canvas = document.getElementById('hero-canvas')
+      const ctx = canvas.getContext('2d')
+      const speechEl = document.getElementById('demo-speech')
+      const ddayBtn = document.getElementById('demo-dday')
+      const sceneWrap = document.getElementById('demo-scene-wrap')
+      const collapsedWrap = document.getElementById('demo-collapsed')
+      const themeBtn = document.getElementById('demo-theme')
+      const mailBtn = document.getElementById('demo-mail')
+      const todoBtn = document.getElementById('demo-todo')
+      const dndBtn = document.getElementById('demo-dnd')
+      const reopenBtn = document.getElementById('demo-reopen')
+      const clockEl = document.getElementById('demo-clock')
+
+      let demoTheme = 'winter'
+      let demoTodos = 2 // 0=empty, 1..3=notes, 4=all done
+      let demoUnread = 1
+      let demoDnd = false
+      let demoDecorProgress = 0.85
+      let fireworksUntil = 0
+      let hoverZone = 'none'
+
+      function updateDemoClock() {
+        const d = new Date()
+        clockEl.textContent =
+          String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
+      }
+      updateDemoClock()
+      setInterval(updateDemoClock, 15000)
+
+      function setSpeech(ko, en, urgent = false) {
+        speechEl.textContent = currentLang === 'ko' ? ko : en
+        speechEl.classList.toggle('urgent', urgent)
+      }
+
+      function refreshDemoSpeechDefault() {
+        setSpeech(
+          '🎄 트리 · 게시판 · 가로등 · 우체통을 눌러 체험해 보세요!',
+          '🎄 Click the tree, notice board, streetlamp, or mailbox!'
+        )
+      }
+
+      function triggerFireworks(ms = 3200) {
+        if (!demoDnd) fireworksUntil = performance.now() + ms
+      }
+
+      function toggleTheme() {
+        demoTheme = demoTheme === 'winter' ? 'spring' : 'winter'
+        themeBtn.textContent = demoTheme === 'winter' ? '🎄' : '🌸'
+        reopenBtn.textContent = demoTheme === 'winter' ? '🎄 열기' : '🌸 열기'
+        setSpeech(
+          demoTheme === 'winter' ? '🎄 겨울 · 크리스마스 테마로 전환했어요!' : '🌸 봄 · 벚꽃나무 테마로 전환했어요!',
+          demoTheme === 'winter' ? '🎄 Switched to Winter Christmas theme!' : '🌸 Switched to Spring Sakura theme!'
+        )
+      }
+
+      function cycleTodo() {
+        demoTodos = (demoTodos + 1) % 5
+        todoBtn.textContent = demoTodos >= 1 && demoTodos <= 3 ? `📋 ${demoTodos}` : '📋'
+        if (demoTodos === 4) {
+          triggerFireworks(3500)
+          setSpeech(
+            '🎉 오늘의 할 일을 모두 끝냈어요! 축하 불꽃놀이!',
+            '🎉 All todos complete! Quiet celebration fireworks!'
+          )
+        } else if (demoTodos === 0) {
+          setSpeech('📋 게시판이 깨끗하게 비어 있어요', '📋 Notice board is clear and ready')
+        } else {
+          setSpeech(
+            `📋 게시판에 할 일 포스트잇 ${demoTodos}개가 붙었어요`,
+            `📋 ${demoTodos} sticky note(s) pinned on the notice board`
+          )
+        }
+      }
+
+      function clickMailbox() {
+        if (demoUnread > 0) {
+          demoUnread = 0
+          mailBtn.textContent = '📮'
+          mailBtn.classList.remove('mail-alert')
+          setSpeech(
+            '💌 익명 응원: "오늘 하루도 수고 많았어요! 🍵"',
+            '💌 Anonymous cheer: "You’re doing great today! 🍵"'
+          )
+        } else {
+          demoUnread = 1
+          mailBtn.textContent = '📮 1'
+          mailBtn.classList.add('mail-alert')
+          setSpeech(
+            '📮 새 편지가 도착했어요! 우체통이 파랗게 반짝여요',
+            '📮 A new letter arrived! The mailbox blinks softly'
+          )
+        }
+      }
+
+      function clickClock() {
+        triggerFireworks(2600)
+        setSpeech(
+          '🕰️ 10분 뒤 [팀 주간회의] · 무음 불꽃 & 배너 알림!',
+          '🕰️ [Team Sync] in 10 min · Silent fireworks & banner!',
+          !demoDnd
+        )
+      }
+
+      function clickTree() {
+        demoDecorProgress = demoDecorProgress >= 1 ? 0.45 : Math.min(1, demoDecorProgress + 0.2)
+        const pct = Math.round(demoDecorProgress * 100)
+        if (pct === 100) triggerFireworks(3000)
+        setSpeech(
+          `🎄 꾸미기 진행률 ${pct}% · 완료 시 2분간 축하 댄스!`,
+          `🎄 Tree progress ${pct}% · 2-min celebration at 100%!`
+        )
+      }
+
+      function toggleDnd() {
+        demoDnd = !demoDnd
+        dndBtn.classList.toggle('dnd-active', demoDnd)
+        dndBtn.textContent = demoDnd
+          ? currentLang === 'ko'
+            ? '🔕 회의중'
+            : '🔕 DND'
+          : '🔕'
+        ddayBtn.style.display = demoDnd ? 'none' : 'inline-flex'
+        speechEl.classList.remove('urgent')
+        setSpeech(
+          demoDnd ? '🔕 방해금지 켜짐 — 화면 공유 중 알림·불꽃 숨김' : '🔔 방해금지 해제됨',
+          demoDnd ? '🔕 DND On — Alerts, fireworks & badges paused' : '🔔 Do Not Disturb off'
+        )
+      }
+
+      themeBtn.onclick = toggleTheme
+      todoBtn.onclick = cycleTodo
+      mailBtn.onclick = clickMailbox
+      document.getElementById('demo-cal').onclick = clickClock
+      dndBtn.onclick = toggleDnd
+      ddayBtn.onclick = () =>
+        setSpeech('🗓️ 멀티 D-Day · 최대 10개 등록하고 대표 고정!', '🗓️ Track up to 10 D-Days and pin your favorite!')
+      document.getElementById('demo-move').onclick = () =>
+        setSpeech(
+          '✥ 4방향 이동 핸들 · 화면 어디든 자유롭게 드래그!',
+          '✥ 4-way move handle · Drag freely anywhere on screen!'
+        )
+      document.getElementById('demo-hide').onclick = () => {
+        sceneWrap.style.display = 'none'
+        collapsedWrap.classList.add('show')
+        setSpeech('🙈 트리를 접어뒀어요. 열기 버튼으로 복귀!', '🙈 Folded quietly. Click Open to bring it back!')
+      }
+      reopenBtn.onclick = () => {
+        collapsedWrap.classList.remove('show')
+        sceneWrap.style.display = 'flex'
+        refreshDemoSpeechDefault()
+      }
+
+      function getCanvasPixel(e) {
+        const r = canvas.getBoundingClientRect()
+        return {
+          x: ((e.clientX - r.left) / r.width) * 160,
+          y: ((e.clientY - r.top) / r.height) * 128
+        }
+      }
+
+      function hitZone(x, y) {
+        if (x >= 5 && x <= 22 && y >= 68 && y <= 87) return 'board'
+        if (x >= 24 && x <= 40 && y >= 86 && y <= 116) return 'mailbox'
+        if (x >= 138 && x <= 154 && y >= 48 && y <= 116) return 'clock'
+        if (x >= 50 && x <= 110 && y >= 16 && y <= 110) return 'tree'
+        return 'none'
+      }
+
+      canvas.addEventListener('mousemove', (e) => {
+        const p = getCanvasPixel(e)
+        hoverZone = hitZone(p.x, p.y)
+      })
+      canvas.addEventListener('mouseleave', () => {
+        hoverZone = 'none'
+      })
+      canvas.addEventListener('click', (e) => {
+        const p = getCanvasPixel(e)
+        const z = hitZone(p.x, p.y)
+        if (z === 'board') cycleTodo()
+        else if (z === 'mailbox') clickMailbox()
+        else if (z === 'clock') clickClock()
+        else if (z === 'tree') clickTree()
+      })
+
+      const flakes = Array.from({ length: 24 }, (_, i) => ({
+        x: (i * 29) % 160,
+        y: (i * 19) % 116,
+        speed: 0.4 + (i % 4) * 0.18,
+        phase: i * 0.7,
+        size: i % 3 === 0 ? 2 : 1
+      }))
+
+      function drawFireworks(ms) {
+        const bursts = [
+          { cx: 36, cy: 30, col: '#fde047', offset: 0 },
+          { cx: 120, cy: 26, col: '#38bdf8', offset: 360 },
+          { cx: 78, cy: 18, col: '#fb7185', offset: 720 }
+        ]
+        for (const b of bursts) {
+          const cycle = ((ms + b.offset) % 1100) / 1100
+          const r = cycle * 14
+          const alpha = Math.max(0, 1 - cycle)
+          ctx.fillStyle = b.col
+          ctx.globalAlpha = alpha
+          for (let a = 0; a < 8; a++) {
+            const ang = (a / 8) * Math.PI * 2
+            ctx.fillRect(
+              Math.round(b.cx + Math.cos(ang) * r),
+              Math.round(b.cy + Math.sin(ang) * r),
+              2,
+              2
+            )
+          }
+          ctx.globalAlpha = 1
+        }
+      }
+
+      function drawNoticeBoard(ms) {
+        const bx = 6
+        const by = 72
+        const bw = 15
+        const bh = 14
+        const hovered = hoverZone === 'board'
+        if (hovered) {
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.24)'
+          ctx.fillRect(bx - 2, by - 4, bw + 4, bh + 6)
+        }
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.3)'
+        ctx.fillRect(bx + 1, by + bh, bw - 2, 1)
+        ctx.fillStyle = hovered ? '#fde047' : '#451a03'
+        ctx.fillRect(bx, by, bw, bh)
+        ctx.fillStyle = '#92400e'
+        ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2)
+        ctx.fillStyle = '#d9a066'
+        ctx.fillRect(bx + 2, by + 2, bw - 4, bh - 4)
+        ctx.fillStyle = '#451a03'
+        ctx.fillRect(bx - 1, by - 1, bw + 2, 2)
+        ctx.fillRect(bx + 1, by - 2, bw - 2, 1)
+        ctx.fillRect(bx + 3, by - 3, bw - 6, 1)
+
+        if (demoTheme === 'winter') {
+          ctx.fillStyle = '#f8fafc'
+          ctx.fillRect(bx + 3, by - 3, bw - 6, 1)
+          ctx.fillRect(bx + 1, by - 2, bw - 2, 1)
+          ctx.fillStyle = '#e0f2fe'
+          ctx.fillRect(bx, by - 1, 3, 1)
+          ctx.fillRect(bx + bw - 3, by - 1, 3, 1)
+        } else {
+          ctx.fillStyle = '#fbcfe8'
+          ctx.fillRect(bx + 3, by - 3, 4, 1)
+          ctx.fillRect(bx + 9, by - 2, 3, 1)
+          ctx.fillStyle = '#f472b6'
+          ctx.fillRect(bx + 4, by - 2, 2, 1)
+        }
+
+        if (demoTodos === 4) {
+          const pulse = Math.sin(ms / 400) > 0
+          ctx.fillStyle = '#f0fdf4'
+          ctx.fillRect(bx + 4, by + 4, 7, 7)
+          ctx.fillStyle = '#22c55e'
+          ctx.fillRect(bx + 7, by + 3, 1, 1)
+          ctx.fillStyle = pulse ? '#16a34a' : '#22c55e'
+          ctx.fillRect(bx + 5, by + 7, 1, 2)
+          ctx.fillRect(bx + 6, by + 8, 1, 2)
+          ctx.fillRect(bx + 7, by + 7, 1, 2)
+          ctx.fillRect(bx + 8, by + 6, 1, 2)
+          ctx.fillRect(bx + 9, by + 5, 1, 2)
+        } else if (demoTodos > 0) {
+          const notes = [
+            { x: bx + 3, y: by + 3, bg: '#fef08a', pin: '#ef4444' },
+            { x: bx + 8, y: by + 3, bg: '#bae6fd', pin: '#f59e0b' },
+            { x: bx + 5, y: by + 7, bg: '#fecdd3', pin: '#22c55e' }
+          ]
+          for (let i = 0; i < demoTodos; i++) {
+            const n = notes[i]
+            ctx.fillStyle = n.bg
+            ctx.fillRect(n.x, n.y, 4, 4)
+            ctx.fillStyle = '#475569'
+            ctx.fillRect(n.x + 1, n.y + 2, 2, 1)
+            ctx.fillStyle = n.pin
+            ctx.fillRect(n.x + 2, n.y - 1, 1, 1)
+          }
+        } else {
+          ctx.fillStyle = '#fef9c3'
+          ctx.fillRect(bx + 4, by + 4, 7, 6)
+          ctx.fillStyle = '#ef4444'
+          ctx.fillRect(bx + 7, by + 3, 1, 1)
+          ctx.fillStyle = '#94a3b8'
+          ctx.fillRect(bx + 5, by + 6, 5, 1)
+          ctx.fillRect(bx + 5, by + 8, 3, 1)
+        }
+      }
+
+      function renderHero(ms) {
+        ctx.imageSmoothingEnabled = false
+        ctx.clearRect(0, 0, 160, 128)
+        const isWinter = demoTheme === 'winter'
+        const celebrating = !demoDnd && ms < fireworksUntil
+
+        // Ground
+        ctx.fillStyle = isWinter ? '#f8fafc' : '#86efac'
+        ctx.fillRect(14, 108, 132, 3)
+        ctx.fillStyle = isWinter ? '#e2e8f0' : '#4ade80'
+        ctx.fillRect(8, 111, 144, 4)
+        ctx.fillStyle = isWinter ? '#cbd5e1' : '#22c55e'
+        ctx.fillRect(16, 115, 128, 3)
+
+        if (celebrating) drawFireworks(ms)
+
+        drawNoticeBoard(ms)
+
+        // Left companion (Snowman / Bunny)
+        const hop = celebrating && Math.floor(ms / 160) % 2 === 0 ? -2 : 0
+        if (isWinter) {
+          ctx.fillStyle = '#1e293b'
+          ctx.fillRect(12, 96 + hop, 6, 3)
+          ctx.fillRect(10, 99 + hop, 10, 1)
+          ctx.fillStyle = '#ef4444'
+          ctx.fillRect(12, 98 + hop, 6, 1)
+          ctx.fillStyle = '#f8fafc'
+          ctx.fillRect(12, 100 + hop, 6, 5)
+          ctx.fillRect(11, 106 + hop, 8, 7)
+          ctx.fillStyle = '#0f172a'
+          ctx.fillRect(13, 101 + hop, 1, 1)
+          ctx.fillRect(16, 101 + hop, 1, 1)
+          ctx.fillRect(15, 108 + hop, 1, 1)
+          ctx.fillRect(15, 110 + hop, 1, 1)
+          ctx.fillStyle = '#f97316'
+          ctx.fillRect(15, 102 + hop, 3, 1)
+          ctx.fillStyle = '#ef4444'
+          ctx.fillRect(12, 105 + hop, 6, 1)
+        } else {
+          const bHop = hop || (Math.floor(ms / 700) % 4 === 0 ? -1 : 0)
+          ctx.fillStyle = '#f8fafc'
+          ctx.fillRect(12, 98 + bHop, 2, 4)
+          ctx.fillRect(16, 98 + bHop, 2, 4)
+          ctx.fillStyle = '#fbcfe8'
+          ctx.fillRect(13, 99 + bHop, 1, 2)
+          ctx.fillRect(16, 99 + bHop, 1, 2)
+          ctx.fillStyle = '#f8fafc'
+          ctx.fillRect(11, 102 + bHop, 8, 5)
+          ctx.fillRect(10, 107 + bHop, 9, 6)
+          ctx.fillStyle = '#0f172a'
+          ctx.fillRect(13, 104 + bHop, 1, 1)
+          ctx.fillRect(16, 104 + bHop, 1, 1)
+          ctx.fillStyle = '#f472b6'
+          ctx.fillRect(14, 105 + bHop, 2, 1)
+        }
+
+        // Mailbox
+        ctx.fillStyle = '#78350f'
+        ctx.fillRect(30, 106, 3, 7)
+        ctx.fillStyle = hoverZone === 'mailbox' ? '#ef4444' : '#dc2626'
+        ctx.fillRect(27, 99, 9, 7)
+        ctx.fillStyle = isWinter ? '#f8fafc' : '#fbcfe8'
+        ctx.fillRect(28, 98, 7, 2)
+        if (!demoDnd && demoUnread > 0) {
+          const blink = Math.floor(ms / 360) % 2 === 0
+          const bob = Math.round(Math.sin(ms / 240) * 1.5)
+          ctx.fillStyle = blink ? '#38bdf8' : '#7dd3fc'
+          ctx.fillRect(27, 89 + bob, 9, 6)
+          ctx.fillStyle = '#f8fafc'
+          ctx.fillRect(28, 90 + bob, 7, 4)
+          ctx.fillStyle = '#0284c7'
+          ctx.fillRect(29, 91 + bob, 1, 1)
+          ctx.fillRect(31, 92 + bob, 1, 1)
+          ctx.fillRect(33, 91 + bob, 1, 1)
+        }
+
+        // Tree trunk
+        ctx.fillStyle = '#78350f'
+        ctx.fillRect(76, 95, 8, 17)
+        ctx.fillStyle = '#92400e'
+        ctx.fillRect(77, 96, 3, 15)
+
+        if (isWinter) {
+          const tiers = [
+            { y: 26, h: 18, wTop: 2, wBot: 18 },
+            { y: 40, h: 20, wTop: 10, wBot: 30 },
+            { y: 56, h: 22, wTop: 18, wBot: 42 },
+            { y: 74, h: 24, wTop: 26, wBot: 54 }
+          ]
+          for (const t of tiers) {
+            for (let dy = 0; dy < t.h; dy++) {
+              const w = Math.round(t.wTop + ((t.wBot - t.wTop) * dy) / t.h)
+              ctx.fillStyle = dy % 4 === 0 ? '#15803d' : '#166534'
+              ctx.fillRect(80 - Math.floor(w / 2), t.y + dy, w, 1)
+            }
+          }
+          if (demoDecorProgress >= 0.8) {
+            const glow = Math.floor(ms / 420) % 2 === 0
+            ctx.fillStyle = glow ? 'rgba(253, 224, 71, 0.34)' : 'rgba(253, 224, 71, 0.16)'
+            ctx.fillRect(74, 17, 12, 10)
+            ctx.fillStyle = '#fde047'
+            ctx.fillRect(79, 19, 2, 7)
+            ctx.fillRect(76, 22, 8, 2)
+          }
+          const lights = [
+            [74, 48, '#ef4444', 0.2],
+            [85, 52, '#38bdf8', 0.3],
+            [69, 66, '#fde047', 0.4],
+            [81, 68, '#f472b6', 0.5],
+            [91, 69, '#4ade80', 0.6],
+            [63, 84, '#38bdf8', 0.65],
+            [75, 85, '#ef4444', 0.75],
+            [88, 84, '#fde047', 0.85],
+            [96, 88, '#c084fc', 0.9]
+          ]
+          lights.forEach(([x, y, c, th], idx) => {
+            if (demoDecorProgress < th) return
+            const lit = Math.sin(ms / 380 + idx) > -0.2
+            ctx.fillStyle = lit ? c : '#334155'
+            ctx.fillRect(x, y, 2, 2)
+          })
+          // Gifts
+          ctx.fillStyle = '#ef4444'
+          ctx.fillRect(62, 106, 8, 6)
+          ctx.fillStyle = '#fde047'
+          ctx.fillRect(65, 106, 2, 6)
+          ctx.fillStyle = '#14b8a6'
+          ctx.fillRect(72, 105, 8, 7)
+          ctx.fillStyle = '#f8fafc'
+          ctx.fillRect(75, 105, 2, 7)
+          if (demoDecorProgress >= 0.8) {
+            ctx.fillStyle = '#8b5cf6'
+            ctx.fillRect(89, 107, 7, 5)
+            ctx.fillStyle = '#fde047'
+            ctx.fillRect(92, 107, 1, 5)
+          }
+        } else {
+          const clusters = [
+            [80, 50, 18, 12, '#f9a8d4'],
+            [64, 58, 14, 10, '#fbcfe8'],
+            [96, 58, 14, 10, '#fbcfe8'],
+            [72, 38, 14, 10, '#f472b6'],
+            [89, 38, 14, 10, '#f9a8d4'],
+            [80, 30, 14, 9, '#fbcfe8']
+          ]
+          for (const [cx, cy, rx, ry, col] of clusters) {
+            ctx.fillStyle = col
+            for (let y = -ry; y <= ry; y++) {
+              const span = Math.round(rx * Math.sqrt(Math.max(0, 1 - (y * y) / (ry * ry))))
+              ctx.fillRect(cx - span, cy + y, span * 2, 1)
+            }
+          }
+          for (const [lx, ly] of [
+            [66, 62],
+            [80, 58],
+            [94, 62]
+          ]) {
+            ctx.fillStyle = 'rgba(254, 240, 138, 0.35)'
+            ctx.fillRect(lx - 1, ly - 1, 4, 4)
+            ctx.fillStyle = '#fef08a'
+            ctx.fillRect(lx, ly, 2, 2)
+          }
+          ctx.fillStyle = '#d97706'
+          ctx.fillRect(66, 106, 9, 6)
+          ctx.fillStyle = '#ef4444'
+          ctx.fillRect(66, 106, 9, 2)
+        }
+
+        // Right companion (Rudolph / Squirrel)
+        const rHop = celebrating && Math.floor(ms / 150) % 2 === 0 ? -2 : 0
+        ctx.fillStyle = isWinter ? '#92400e' : '#b45309'
+        ctx.fillRect(124, 102 + rHop, 9, 5)
+        ctx.fillRect(122, 99 + rHop, 5, 4)
+        ctx.fillRect(125, 107 + rHop, 2, 5)
+        ctx.fillRect(130, 107 + rHop, 2, 5)
+        if (isWinter) {
+          ctx.fillStyle = Math.sin(ms / 260) > 0 ? '#ff2d55' : '#b91c1c'
+          ctx.fillRect(121, 101 + rHop, 2, 2)
+        }
+
+        // Vintage Streetlamp Clock
+        if (hoverZone === 'clock') {
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.22)'
+          ctx.fillRect(138, 49, 15, 22)
+        }
+        ctx.fillStyle = '#334155'
+        ctx.fillRect(144, 68, 3, 45)
+        ctx.fillRect(141, 112, 9, 2)
+        ctx.fillStyle = '#f59e0b'
+        ctx.fillRect(144, 86, 3, 2)
+        ctx.fillStyle = '#1e293b'
+        ctx.fillRect(140, 56, 11, 11)
+        ctx.fillStyle = '#fef3c7'
+        ctx.fillRect(141, 57, 9, 9)
+        ctx.fillStyle = '#0f172a'
+        ctx.fillRect(145, 59, 1, 3)
+        ctx.fillRect(145, 61, 3, 1)
+        ctx.fillStyle = '#fde047'
+        ctx.fillRect(142, 51, 7, 4)
+        ctx.fillStyle = '#1e293b'
+        ctx.fillRect(141, 50, 9, 1)
+
+        // Snow or sakura petals
+        for (const p of flakes) {
+          const y = (p.y + ms * 0.014 * p.speed) % 118
+          const x = (p.x + Math.sin(ms / 1000 + p.phase) * 4 + 160) % 160
+          ctx.fillStyle = isWinter ? 'rgba(248, 250, 252, 0.85)' : 'rgba(251, 207, 232, 0.9)'
+          ctx.fillRect(Math.round(x), Math.round(y), p.size, p.size)
+        }
+
+        requestAnimationFrame(renderHero)
+      }
+
+      applyLanguage('ko')
+      syncRouteFromHash()
+      requestAnimationFrame(renderHero)
+    </script>
+  </body>
+</html>
