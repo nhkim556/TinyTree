@@ -44,7 +44,7 @@ export function OnboardingCard({
             checked={autoLaunch}
             onChange={(e) => onToggleAutoLaunch(e.target.checked)}
           />
-          <span>🚀 PC 시작 시 자동 실행 (트레이에서 언제든 변경)</span>
+          <span>🚀 PC 시작 시 자동 실행 (시계 옆 트리 아이콘에서 언제든 변경)</span>
         </label>
       )}
       <div className="onboarding-footer">

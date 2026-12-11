@@ -166,6 +166,8 @@ export interface MailboxProfile {
   friends: FriendContact[]
   /** Whether to receive anonymous cheer preset letters (defaults to true) */
   acceptAnonymous?: boolean
+  /** Local-only random secret proving ownership of myCode to the Post Office server */
+  mailboxSecret?: string
 }
 
 export interface MailboxState {

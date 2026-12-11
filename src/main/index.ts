@@ -11,7 +11,8 @@ import {
   Tray,
   type MenuItemConstructorOptions
 } from 'electron'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { lookup } from 'dns/promises'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import type {
   AppSettings,
@@ -22,10 +23,15 @@ import type {
   TinyTreeBackupBundle,
   UpdateInfo
 } from '@shared/types'
+import { explainCalendarHttpError } from '@shared/googleCalendar'
 import {
-  explainCalendarHttpError,
-  normalizeCalendarIcsUrl
-} from '@shared/googleCalendar'
+  isAllowedExternalUrl,
+  isAllowedNavigationUrl,
+  isPrivateOrLoopbackIp,
+  MAX_BACKUP_FILE_BYTES,
+  MAX_ICS_BYTES,
+  validateSafeIcsUrl
+} from '@shared/security'
 import { GITHUB_RELEASES_PAGE_URL } from '@shared/versionCheck'
 import { AutoUpdateManager } from './autoUpdater'
 import { GoogleCalendarAuth } from './googleCalendarAuth'
@@ -216,7 +222,15 @@ function createOverlayWindow(): BrowserWindow {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: true
+    }
+  })
+
+  // Block unauthorized popups and external navigations inside the overlay renderer
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!isAllowedNavigationUrl(url, process.env.ELECTRON_RENDERER_URL)) {
+      event.preventDefault()
     }
   })
 
@@ -334,7 +348,16 @@ async function importBackup(): Promise<void> {
   if (result.canceled || result.filePaths.length === 0) return
 
   try {
-    const raw = readFileSync(result.filePaths[0], 'utf-8')
+    const filePath = result.filePaths[0]
+    if (statSync(filePath).size > MAX_BACKUP_FILE_BYTES) {
+      await dialog.showMessageBox({
+        type: 'error',
+        title: '복원 실패',
+        message: '백업 파일 크기가 너무 큽니다 (최대 5MB).'
+      })
+      return
+    }
+    const raw = readFileSync(filePath, 'utf-8')
     const parsed = JSON.parse(raw) as Partial<TinyTreeBackupBundle>
     if (parsed.version !== 1) {
       await dialog.showMessageBox({
@@ -664,7 +687,7 @@ function registerIpc(): void {
   })
 
   ipcMain.on('shell:open-external', (_event, rawUrl: string) => {
-    if (typeof rawUrl === 'string' && /^https:\/\//i.test(rawUrl)) {
+    if (isAllowedExternalUrl(rawUrl)) {
       void shell.openExternal(rawUrl)
     }
   })
@@ -709,22 +732,91 @@ function registerIpc(): void {
   ipcMain.handle(
     'calendar:fetch-ics',
     async (_event, rawUrl: string): Promise<{ ok: boolean; icsText?: string; error?: string }> => {
-      const normalized = normalizeCalendarIcsUrl(rawUrl)
-      if (!/^https?:\/\//i.test(normalized)) {
-        return { ok: false, error: 'https:// 로 시작하는 캘린더(.ics) 주소를 입력해 주세요' }
+      const initialCheck = validateSafeIcsUrl(rawUrl)
+      if (!initialCheck.ok) {
+        return { ok: false, error: initialCheck.error }
       }
+
+      const verifyPublicHost = async (targetUrl: string): Promise<boolean> => {
+        const hostname = new URL(targetUrl).hostname.replace(/^\[|\]$/g, '')
+        const records = await lookup(hostname, { all: true })
+        if (records.length === 0) return false
+        return records.every((rec) => !isPrivateOrLoopbackIp(rec.address))
+      }
+
       try {
-        const controller = new AbortController()
-        const timer = setTimeout(() => controller.abort(), 10_000)
-        const res = await fetch(normalized, { signal: controller.signal })
-        clearTimeout(timer)
-        if (!res.ok) {
-          return { ok: false, error: explainCalendarHttpError(normalized, res.status) }
+        let currentUrl = initialCheck.url
+        let res: Response | null = null
+
+        for (let hop = 0; hop < 4; hop++) {
+          const isPublic = await verifyPublicHost(currentUrl)
+          if (!isPublic) {
+            return { ok: false, error: '로컬·사내망 주소는 보안상 불러올 수 없어요' }
+          }
+
+          const controller = new AbortController()
+          const timer = setTimeout(() => controller.abort(), 10_000)
+          try {
+            res = await fetch(currentUrl, { signal: controller.signal, redirect: 'manual' })
+          } finally {
+            clearTimeout(timer)
+          }
+
+          if (res.status >= 300 && res.status < 400) {
+            const loc = res.headers.get('location')
+            if (!loc) {
+              return { ok: false, error: '캘린더 서버 리다이렉트를 처리할 수 없어요' }
+            }
+            const nextResolved = new URL(loc, currentUrl).toString()
+            const nextCheck = validateSafeIcsUrl(nextResolved)
+            if (!nextCheck.ok) {
+              return { ok: false, error: nextCheck.error }
+            }
+            currentUrl = nextCheck.url
+            continue
+          }
+          break
         }
-        const text = await res.text()
-        if (text.length > 5 * 1024 * 1024) {
+
+        if (!res) {
+          return { ok: false, error: '캘린더 서버에 연결할 수 없어요' }
+        }
+        if (res.status >= 300 && res.status < 400) {
+          return { ok: false, error: '캘린더 주소 리다이렉트가 너무 많아요' }
+        }
+        if (!res.ok) {
+          return { ok: false, error: explainCalendarHttpError(currentUrl, res.status) }
+        }
+
+        const contentLen = Number(res.headers.get('content-length') ?? '0')
+        if (Number.isFinite(contentLen) && contentLen > MAX_ICS_BYTES) {
           return { ok: false, error: '캘린더 파일 크기가 너무 커요' }
         }
+
+        const reader = res.body?.getReader()
+        let text = ''
+        if (reader) {
+          const chunks: Uint8Array[] = []
+          let totalBytes = 0
+          for (;;) {
+            const { done, value } = await reader.read()
+            if (done) break
+            if (!value) continue
+            totalBytes += value.byteLength
+            if (totalBytes > MAX_ICS_BYTES) {
+              await reader.cancel()
+              return { ok: false, error: '캘린더 파일 크기가 너무 커요' }
+            }
+            chunks.push(value)
+          }
+          text = Buffer.concat(chunks).toString('utf-8')
+        } else {
+          text = await res.text()
+          if (Buffer.byteLength(text, 'utf-8') > MAX_ICS_BYTES) {
+            return { ok: false, error: '캘린더 파일 크기가 너무 커요' }
+          }
+        }
+
         if (!text.includes('BEGIN:VCALENDAR')) {
           return { ok: false, error: '올바른 iCal(.ics) 형식이 아니에요' }
         }

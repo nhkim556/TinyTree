@@ -91,13 +91,30 @@ export function isValidMailboxCode(code: string): boolean {
   return /^(TREE|XMAS)-[23456789A-HJ-NP-Z]{4}$/.test(normalizeMailboxCode(code))
 }
 
+export function generateMailboxSecret(): string {
+  const bytes = new Uint8Array(24)
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256)
+    }
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+export function isValidMailboxSecret(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-f0-9]{32,128}$/i.test(value.trim())
+}
+
 export function createDefaultProfile(): MailboxProfile {
   return {
     myCode: generateMailboxCode(),
     nickname: '작은나무',
     serverUrl: DEFAULT_POST_SERVER_URL,
     friends: [],
-    acceptAnonymous: true
+    acceptAnonymous: true,
+    mailboxSecret: generateMailboxSecret()
   }
 }
 

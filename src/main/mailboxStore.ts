@@ -1,6 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
-import { createDefaultProfile, DEFAULT_POST_SERVER_URL } from '@shared/mailboxCode'
+import {
+  createDefaultProfile,
+  DEFAULT_POST_SERVER_URL,
+  generateMailboxSecret,
+  isValidMailboxSecret
+} from '@shared/mailboxCode'
 import type { Letter, MailboxProfile, MailboxState } from '@shared/types'
 
 export class MailboxStore {
@@ -21,15 +26,24 @@ export class MailboxStore {
             !storedUrl || storedUrl === 'http://localhost:4310'
               ? DEFAULT_POST_SERVER_URL
               : storedUrl
-          return {
+          const hadValidSecret = isValidMailboxSecret(parsed.profile.mailboxSecret)
+          const mailboxSecret = hadValidSecret
+            ? parsed.profile.mailboxSecret!.trim()
+            : generateMailboxSecret()
+          const nextState: MailboxState = {
             profile: {
               ...createDefaultProfile(),
               ...parsed.profile,
               serverUrl,
+              mailboxSecret,
               friends: Array.isArray(parsed.profile.friends) ? parsed.profile.friends : []
             },
             letters: Array.isArray(parsed.letters) ? parsed.letters : []
           }
+          if (!hadValidSecret) {
+            this.write(nextState)
+          }
+          return nextState
         }
       }
     } catch {

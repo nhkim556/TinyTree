@@ -245,4 +245,100 @@ describe('TinyTree PostOffice server', () => {
     expect(savedReads).toHaveLength(1)
     expect(savedReads[0].id).toBe('ltr-persisted-1')
   })
+
+  it('protects claimed mailboxes with SHA-256 secret auth, blocks snooping/spoofing, and enforces direct-letter rate limits', async () => {
+    const aliceSecret = 'a'.repeat(48)
+    const bobSecret = 'b'.repeat(48)
+    const attackerSecret = 'c'.repeat(48)
+
+    instance = createPostOfficeServer({
+      maxDirectLettersPerWindow: 2,
+      directLetterWindowMs: 60_000
+    })
+    const { url, wsUrl } = await instance.start(0, '127.0.0.1')
+
+    // Alice claims TREE-2B3C via POST /api/inbox
+    const claimRes = await fetch(`${url}/api/inbox`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'TREE-2B3C', secret: aliceSecret, includeAnonymous: true })
+    })
+    expect(claimRes.status).toBe(200)
+    expect(claimRes.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(claimRes.headers.get('x-frame-options')).toBe('DENY')
+    expect(claimRes.headers.get('cache-control')).toBe('no-store')
+
+    // Unauthenticated or wrong-secret snooping on Alice's inbox is rejected with 403
+    const snoopGet = await fetch(`${url}/api/letters?code=TREE-2B3C`)
+    expect(snoopGet.status).toBe(403)
+    const snoopPost = await fetch(`${url}/api/inbox`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'TREE-2B3C', secret: attackerSecret })
+    })
+    expect(snoopPost.status).toBe(403)
+
+    // Spoofing Alice as sender without Alice's secret is rejected with 403
+    const spoofSend = await fetch(`${url}/api/letters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fromCode: 'TREE-2B3C',
+        toCode: 'TREE-9A8K',
+        body: '사칭 편지',
+        secret: attackerSecret
+      })
+    })
+    expect(spoofSend.status).toBe(403)
+
+    // WebSocket with wrong secret for claimed mailbox closes with 4001
+    const badWs = new WebSocket(`${wsUrl}?code=TREE-2B3C`)
+    const closeCode = await new Promise<number>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('WS close timeout')), 3000)
+      badWs.on('open', () => {
+        badWs.send(JSON.stringify({ type: 'auth', secret: attackerSecret }))
+      })
+      badWs.on('close', (code) => {
+        clearTimeout(t)
+        resolve(code)
+      })
+    })
+    expect(closeCode).toBe(4001)
+
+    // Legitimate WS auth succeeds and receives real-time letter from Bob
+    const aliceWs = new WebSocket(`${wsUrl}?code=TREE-2B3C`)
+    aliceWs.on('open', () => {
+      aliceWs.send(JSON.stringify({ type: 'auth', secret: aliceSecret }))
+    })
+    const connected = await waitForEvent(aliceWs, (ev) => ev.type === 'connected')
+    expect(connected).toEqual({ type: 'connected', code: 'TREE-2B3C' })
+
+    // Bob sends 2 letters (allowed) and 3rd letter hits 429 rate limit
+    for (let i = 1; i <= 2; i++) {
+      const r = await fetch(`${url}/api/letters`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fromCode: 'TREE-9A8K',
+          toCode: 'TREE-2B3C',
+          body: `안녕 ${i}`,
+          secret: bobSecret
+        })
+      })
+      expect(r.status).toBe(201)
+    }
+    const rateLimited = await fetch(`${url}/api/letters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fromCode: 'TREE-9A8K',
+        toCode: 'TREE-2B3C',
+        body: '스팸 3',
+        secret: bobSecret
+      })
+    })
+    expect(rateLimited.status).toBe(429)
+
+    aliceWs.close()
+  })
 })

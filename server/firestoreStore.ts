@@ -6,6 +6,8 @@ export interface FirestorePersistence {
   markLetterRead: (letterId: string, readAt: string) => Promise<void>
   loadAnonymousBroadcasts: () => Promise<Array<{ senderCode: string; letter: Letter }>>
   saveAnonymousBroadcast: (senderCode: string, letter: Letter) => Promise<void>
+  loadMailboxSecrets?: () => Promise<Map<string, string>>
+  saveMailboxSecret?: (code: string, secretHash: string) => Promise<void>
 }
 
 interface FirestoreFieldValue {
@@ -184,6 +186,39 @@ export function createFirestoreStore(options: {
       })
       if (!res.ok) {
         throw new Error(`Firestore saveAnonymousBroadcast failed (${res.status})`)
+      }
+    },
+
+    async loadMailboxSecrets(): Promise<Map<string, string>> {
+      const url = `${await baseUrl()}/tinytree_mailboxes?pageSize=500`
+      const res = await fetchFn(url, { headers: await authHeaders() })
+      const map = new Map<string, string>()
+      if (!res.ok) return map
+      const data = (await res.json()) as { documents?: FirestoreDocument[] }
+      for (const doc of data.documents ?? []) {
+        const code = doc.fields?.code?.stringValue
+        const secretHash = doc.fields?.secretHash?.stringValue
+        if (code && secretHash) {
+          map.set(code, secretHash)
+        }
+      }
+      return map
+    },
+
+    async saveMailboxSecret(code: string, secretHash: string): Promise<void> {
+      const url = `${await baseUrl()}/tinytree_mailboxes/${encodeURIComponent(code)}`
+      const res = await fetchFn(url, {
+        method: 'PATCH',
+        headers: await authHeaders(),
+        body: JSON.stringify({
+          fields: {
+            code: { stringValue: code },
+            secretHash: { stringValue: secretHash }
+          }
+        })
+      })
+      if (!res.ok) {
+        throw new Error(`Firestore saveMailboxSecret failed (${res.status})`)
       }
     }
   }

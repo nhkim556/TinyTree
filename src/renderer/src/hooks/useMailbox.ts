@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   createDefaultProfile,
   DEFAULT_POST_SERVER_URL,
+  generateMailboxSecret,
   isValidMailboxCode,
+  isValidMailboxSecret,
   normalizeMailboxCode
 } from '@shared/mailboxCode'
 import type {
@@ -51,15 +53,24 @@ function loadLocalMailbox(): MailboxState {
           !storedUrl || storedUrl === 'http://localhost:4310'
             ? DEFAULT_POST_SERVER_URL
             : storedUrl
-        return {
+        const hadValidSecret = isValidMailboxSecret(parsed.profile.mailboxSecret)
+        const mailboxSecret = hadValidSecret
+          ? parsed.profile.mailboxSecret!.trim()
+          : generateMailboxSecret()
+        const state: MailboxState = {
           profile: {
             ...createDefaultProfile(),
             ...parsed.profile,
             serverUrl,
+            mailboxSecret,
             friends: Array.isArray(parsed.profile.friends) ? parsed.profile.friends : []
           },
           letters: Array.isArray(parsed.letters) ? parsed.letters : []
         }
+        if (!hadValidSecret) {
+          window.localStorage.setItem(LOCAL_MAILBOX_KEY, JSON.stringify(state))
+        }
+        return state
       }
     }
   } catch {
@@ -212,10 +223,22 @@ export function useMailbox(): UseMailboxResult {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return
       try {
         const base = effectiveServerUrl.replace(/\/+$/, '')
-        const includeAnon = acceptAnonymousRef.current ? 'true' : 'false'
-        const res = await fetch(
-          `${base}/api/letters?code=${encodeURIComponent(profile.myCode)}&includeAnonymous=${includeAnon}`
-        )
+        const includeAnon = acceptAnonymousRef.current
+        let res = await fetch(`${base}/api/inbox`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code: profile.myCode,
+            secret: profile.mailboxSecret,
+            includeAnonymous: includeAnon
+          })
+        })
+        if (res.status === 404) {
+          // Graceful fallback if Post Office server has not yet been redeployed with /api/inbox
+          res = await fetch(
+            `${base}/api/letters?code=${encodeURIComponent(profile.myCode)}&includeAnonymous=${includeAnon ? 'true' : 'false'}`
+          )
+        }
         if (!res.ok) return
         const data = (await res.json()) as { letters?: Letter[] }
         if (Array.isArray(data.letters) && !closed) {
@@ -262,6 +285,9 @@ export function useMailbox(): UseMailboxResult {
       ws.onopen = () => {
         if (closed) return
         retryAttempt = 0
+        if (profile.mailboxSecret && ws?.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'auth', secret: profile.mailboxSecret }))
+        }
         setConnected(true)
         void syncInbox()
       }
@@ -319,7 +345,7 @@ export function useMailbox(): UseMailboxResult {
       clearRetry()
       ws?.close()
     }
-  }, [effectiveServerUrl, hydrated, persistLetters, profile.myCode])
+  }, [effectiveServerUrl, hydrated, persistLetters, profile.mailboxSecret, profile.myCode])
 
   const updateProfile = useCallback(
     (patch: Partial<MailboxProfile>) => {
@@ -361,7 +387,8 @@ export function useMailbox(): UseMailboxResult {
             fromNickname: profile.nickname,
             toCode,
             body,
-            stamp
+            stamp,
+            secret: profile.mailboxSecret
           })
         })
         if (!res.ok) {
@@ -390,7 +417,15 @@ export function useMailbox(): UseMailboxResult {
         }
       }
     },
-    [effectiveServerUrl, persistLetters, persistProfile, profile.friends, profile.myCode, profile.nickname]
+    [
+      effectiveServerUrl,
+      persistLetters,
+      persistProfile,
+      profile.friends,
+      profile.mailboxSecret,
+      profile.myCode,
+      profile.nickname
+    ]
   )
 
   const sendAnonymousCheer = useCallback(
@@ -402,7 +437,8 @@ export function useMailbox(): UseMailboxResult {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             fromCode: profile.myCode,
-            presetId
+            presetId,
+            secret: profile.mailboxSecret
           })
         })
         if (res.status === 404) {
@@ -431,7 +467,7 @@ export function useMailbox(): UseMailboxResult {
         }
       }
     },
-    [effectiveServerUrl, profile.myCode]
+    [effectiveServerUrl, profile.mailboxSecret, profile.myCode]
   )
 
   const markAsRead = useCallback(
@@ -443,11 +479,13 @@ export function useMailbox(): UseMailboxResult {
       if (connected) {
         const base = effectiveServerUrl.replace(/\/+$/, '')
         void fetch(`${base}/api/letters/${encodeURIComponent(letterId)}/read`, {
-          method: 'POST'
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ secret: profile.mailboxSecret })
         }).catch(() => undefined)
       }
     },
-    [connected, effectiveServerUrl, persistLetters]
+    [connected, effectiveServerUrl, persistLetters, profile.mailboxSecret]
   )
 
   const toggleArchiveLetter = useCallback(
