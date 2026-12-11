@@ -1287,6 +1287,20 @@ body,
   font-weight: 700;
 }
 
+.ctrl-pill.update-pill.downloading {
+  border-color: #38bdf8;
+  background: rgba(12, 74, 110, 0.92);
+  color: #e0f2fe;
+  cursor: default;
+}
+
+.ctrl-pill.update-pill.ready {
+  border-color: #fde047;
+  background: rgba(21, 128, 61, 0.96);
+  color: #fef9c3;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.45);
+}
+
 .ctrl-pill.dnd-active {
   border-color: #a78bfa;
   background: rgba(76, 29, 149, 0.92);

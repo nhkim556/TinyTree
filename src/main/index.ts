@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import type {
   AppSettings,
+  AutoUpdateState,
   Letter,
   MailboxProfile,
   ScheduleItem,
@@ -25,11 +26,8 @@ import {
   explainCalendarHttpError,
   normalizeCalendarIcsUrl
 } from '@shared/googleCalendar'
-import {
-  GITHUB_RELEASES_API_URL,
-  GITHUB_RELEASES_PAGE_URL,
-  isNewerVersion
-} from '@shared/versionCheck'
+import { GITHUB_RELEASES_PAGE_URL } from '@shared/versionCheck'
+import { AutoUpdateManager } from './autoUpdater'
 import { GoogleCalendarAuth } from './googleCalendarAuth'
 import { MailboxStore } from './mailboxStore'
 import { ScheduleStore } from './scheduleStore'
@@ -42,6 +40,7 @@ let scheduleStore: ScheduleStore | null = null
 let mailboxStore: MailboxStore | null = null
 let settingsStore: SettingsStore | null = null
 let googleCalendarAuth: GoogleCalendarAuth | null = null
+let autoUpdateManager: AutoUpdateManager | null = null
 let alwaysOnTopEnabled = true
 let keepOnTopTimer: NodeJS.Timeout | null = null
 
@@ -367,67 +366,102 @@ async function importBackup(): Promise<void> {
 }
 
 async function checkLatestRelease(): Promise<UpdateInfo> {
-  const currentVersion = app.getVersion()
-  try {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 8_000)
-    const res = await fetch(GITHUB_RELEASES_API_URL, {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'User-Agent': `TinyTree/${currentVersion}`
-      },
-      signal: controller.signal
-    })
-    clearTimeout(timer)
-    if (!res.ok) {
-      return {
-        currentVersion,
-        latestVersion: null,
-        hasUpdate: false,
-        releaseUrl: GITHUB_RELEASES_PAGE_URL
-      }
-    }
-    const data = (await res.json()) as { tag_name?: string; html_url?: string }
-    const tag = typeof data.tag_name === 'string' ? data.tag_name : null
-    const releaseUrl =
-      typeof data.html_url === 'string' && /^https:\/\//i.test(data.html_url)
-        ? data.html_url
-        : GITHUB_RELEASES_PAGE_URL
+  if (!autoUpdateManager) {
     return {
-      currentVersion,
-      latestVersion: tag,
-      hasUpdate: Boolean(tag && isNewerVersion(currentVersion, tag)),
-      releaseUrl
-    }
-  } catch {
-    return {
-      currentVersion,
+      currentVersion: app.getVersion(),
       latestVersion: null,
       hasUpdate: false,
       releaseUrl: GITHUB_RELEASES_PAGE_URL
     }
   }
+  await autoUpdateManager.checkForUpdates({ manual: false })
+  return autoUpdateManager.toUpdateInfo()
 }
 
 async function handleTrayUpdateCheck(): Promise<void> {
-  const info = await checkLatestRelease()
-  if (info.hasUpdate && info.latestVersion) {
+  if (!autoUpdateManager) return
+  const state = await autoUpdateManager.checkForUpdates({ manual: true })
+
+  if (state.phase === 'downloaded' && state.latestVersion) {
+    const res = await dialog.showMessageBox({
+      type: 'info',
+      title: 'TinyTree 업데이트 준비 완료',
+      message: `새 버전 ${state.latestVersion} 다운로드가 완료되었어요! (현재 v${state.currentVersion})\n지금 재시작해서 바로 적용할까요?`,
+      buttons: ['지금 재시작하여 업데이트', '나중에 (종료 시 적용)'],
+      defaultId: 0
+    })
+    if (res.response === 0) {
+      autoUpdateManager.installNow()
+    }
+    return
+  }
+
+  if (state.phase === 'downloading') {
+    await dialog.showMessageBox({
+      type: 'info',
+      title: 'TinyTree 업데이트 다운로드 중',
+      message: `새 버전 ${state.latestVersion ?? ''}을(를) 백그라운드에서 받고 있어요 (${state.progressPercent}%).\n완료되면 하단에 적용 버튼이 나타납니다!`
+    })
+    return
+  }
+
+  if (state.phase === 'available' && state.latestVersion) {
     const res = await dialog.showMessageBox({
       type: 'info',
       title: 'TinyTree 업데이트 안내',
-      message: `새 버전 ${info.latestVersion}이 출시되었어요! (현재 v${info.currentVersion})`,
+      message: `새 버전 ${state.latestVersion}이 출시되었어요! (현재 v${state.currentVersion})`,
       buttons: ['다운로드 페이지 열기', '나중에'],
       defaultId: 0
     })
     if (res.response === 0) {
-      void shell.openExternal(info.releaseUrl)
+      void shell.openExternal(state.releaseUrl)
     }
-  } else {
+    return
+  }
+
+  if (state.phase === 'error' && state.errorMessage) {
     await dialog.showMessageBox({
-      type: 'info',
-      title: 'TinyTree 업데이트 확인',
-      message: `현재 최신 버전(v${info.currentVersion})을 사용 중이에요!`
+      type: 'warning',
+      title: 'TinyTree 업데이트 확인 실패',
+      message: state.errorMessage
     })
+    return
+  }
+
+  await dialog.showMessageBox({
+    type: 'info',
+    title: 'TinyTree 업데이트 확인',
+    message: `현재 최신 버전(v${state.currentVersion})을 사용 중이에요!`
+  })
+}
+
+function buildUpdateTrayItem(): MenuItemConstructorOptions {
+  const state: AutoUpdateState | null = autoUpdateManager?.getState() ?? null
+  if (state?.phase === 'downloaded' && state.latestVersion) {
+    return {
+      label: `🔄 ${state.latestVersion} 업데이트 적용 (재시작)`,
+      click: () => {
+        autoUpdateManager?.installNow()
+      }
+    }
+  }
+  if (state?.phase === 'downloading') {
+    return {
+      label: `⬇ ${state.latestVersion ?? '새 버전'} 다운로드 중...`,
+      enabled: false
+    }
+  }
+  if (state?.phase === 'available' && !state.canAutoInstall && state.latestVersion) {
+    return {
+      label: `⬆ ${state.latestVersion} 새 버전 다운로드`,
+      click: () => {
+        void shell.openExternal(state.releaseUrl)
+      }
+    }
+  }
+  return {
+    label: `업데이트 확인 (v${app.getVersion()})`,
+    click: () => void handleTrayUpdateCheck()
   }
 }
 
@@ -516,10 +550,7 @@ function rebuildTrayMenu(): void {
         }
       ]
     },
-    {
-      label: `업데이트 확인 (v${app.getVersion()})`,
-      click: () => void handleTrayUpdateCheck()
-    },
+    buildUpdateTrayItem(),
     { type: 'separator' },
     {
       label: '종료',
@@ -614,6 +645,24 @@ function registerIpc(): void {
     return checkLatestRelease()
   })
 
+  ipcMain.handle('update:get-state', (): AutoUpdateState => {
+    return (
+      autoUpdateManager?.getState() ?? {
+        phase: 'idle',
+        currentVersion: app.getVersion(),
+        latestVersion: null,
+        progressPercent: 0,
+        releaseUrl: GITHUB_RELEASES_PAGE_URL,
+        canAutoInstall: false,
+        errorMessage: null
+      }
+    )
+  })
+
+  ipcMain.on('update:install', () => {
+    autoUpdateManager?.installNow()
+  })
+
   ipcMain.on('shell:open-external', (_event, rawUrl: string) => {
     if (typeof rawUrl === 'string' && /^https:\/\//i.test(rawUrl)) {
       void shell.openExternal(rawUrl)
@@ -701,6 +750,19 @@ if (!gotLock) {
     mailboxStore = new MailboxStore(userDataDir)
     settingsStore = new SettingsStore(userDataDir)
     googleCalendarAuth = new GoogleCalendarAuth(userDataDir)
+    autoUpdateManager = new AutoUpdateManager({
+      onStateChange: (state, phaseChanged) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('update:state', state)
+        }
+        if (phaseChanged) {
+          rebuildTrayMenu()
+        }
+      },
+      onBeforeInstall: () => {
+        // Actual timer/shortcut/tray teardown runs in app.on('will-quit') once quitAndInstall begins shutdown
+      }
+    })
 
     const initialSettings = settingsStore.read()
     if (!initialSettings.autoLaunchInitialized) {
@@ -741,10 +803,21 @@ if (!gotLock) {
     } catch {
       // Tray may not be available in minimal headless environments
     }
+
+    autoUpdateManager.start()
   })
 }
 
 app.on('will-quit', () => {
+  if (keepOnTopTimer) {
+    clearInterval(keepOnTopTimer)
+    keepOnTopTimer = null
+  }
+  if (tray) {
+    tray.destroy()
+    tray = null
+  }
+  autoUpdateManager?.dispose()
   googleCalendarAuth?.dispose()
   globalShortcut.unregisterAll()
 })

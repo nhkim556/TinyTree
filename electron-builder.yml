@@ -6,6 +6,10 @@ directories:
 files:
   - out/**/*
   - package.json
+publish:
+  provider: github
+  owner: nhkim556
+  repo: TinyTree
 mac:
   category: public.app-category.lifestyle
   target:
@@ -18,6 +22,8 @@ mac:
 win:
   target:
     - nsis
+  artifactName: '${productName}-Setup-${version}.${ext}'
+  verifyUpdateCodeSignature: false
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

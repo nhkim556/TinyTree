@@ -211,6 +211,24 @@ export interface UpdateInfo {
   releaseUrl: string
 }
 
+export type AutoUpdatePhase =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error'
+
+export interface AutoUpdateState {
+  phase: AutoUpdatePhase
+  currentVersion: string
+  latestVersion: string | null
+  progressPercent: number
+  releaseUrl: string
+  canAutoInstall: boolean
+  errorMessage: string | null
+}
+
 export interface GoogleAuthStatus {
   configured: boolean
   connected: boolean
@@ -247,6 +265,9 @@ export interface TinyTreeBridge {
     alertMinutesBefore: number
   ) => Promise<{ ok: boolean; items?: ScheduleItem[]; authExpired?: boolean; error?: string }>
   checkForUpdate: () => Promise<UpdateInfo>
+  getAutoUpdateState: () => Promise<AutoUpdateState>
+  installDownloadedUpdate: () => void
+  onAutoUpdateState: (callback: (state: AutoUpdateState) => void) => () => void
   openExternalUrl: (url: string) => void
   getPlatform: () => string
 }

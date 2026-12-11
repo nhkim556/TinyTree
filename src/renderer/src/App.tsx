@@ -22,7 +22,9 @@ import {
 import { dedupeSyncedSchedules } from '@shared/googleCalendar'
 import { parseTodayIcsEvents } from '@shared/icsParser'
 import { formatCountdownSeconds } from '@shared/pomodoro'
+import { getUpdatePillPresentation } from '@shared/versionCheck'
 import type {
+  AutoUpdateState,
   DdayConfig,
   DecorSchedule,
   DisplaySettings,
@@ -30,7 +32,6 @@ import type {
   ScheduleItem,
   ThemePreference,
   TodoItem,
-  UpdateInfo,
   WellnessConfig
 } from '@shared/types'
 import { DecorSchedulePopover } from './components/DecorSchedulePopover'
@@ -272,7 +273,7 @@ export function App() {
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !loadHasSeenOnboarding())
   const [autoLaunch, setAutoLaunch] = useState<boolean>(true)
   const [wellnessNudge, setWellnessNudge] = useState<string | null>(null)
-  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
+  const [autoUpdateState, setAutoUpdateState] = useState<AutoUpdateState | null>(null)
   const [todoSparkleUntilMs, setTodoSparkleUntilMs] = useState<number>(0)
   const [googleCalendarUrl, setGoogleCalendarUrl] = useState<string>(() => {
     try {
@@ -563,21 +564,33 @@ export function App() {
     }
   }, [display.dndEnabled, wellness.enabled, wellness.intervalMinutes])
 
-  // Check GitHub Releases once quietly after startup (Electron only)
+  // Subscribe to native auto-updater state (Electron only) & re-check quietly on network recovery
   useEffect(() => {
-    if (!window.tinytree) return
+    const bridge = window.tinytree
+    if (!bridge) return
     let cancelled = false
-    const timer = window.setTimeout(() => {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return
-      void window.tinytree?.checkForUpdate().then((info) => {
-        if (!cancelled && info.hasUpdate) {
-          setUpdateInfo(info)
-        }
-      })
-    }, 5000)
+
+    void bridge.getAutoUpdateState().then((state) => {
+      if (!cancelled) {
+        setAutoUpdateState(state)
+      }
+    })
+
+    const offState = bridge.onAutoUpdateState((state) => {
+      if (!cancelled) {
+        setAutoUpdateState(state)
+      }
+    })
+
+    const handleOnline = (): void => {
+      void bridge.checkForUpdate()
+    }
+    window.addEventListener('online', handleOnline)
+
     return () => {
       cancelled = true
-      window.clearTimeout(timer)
+      offState()
+      window.removeEventListener('online', handleOnline)
     }
   }, [])
 
@@ -1243,6 +1256,7 @@ export function App() {
     : null
   const showPomodoroPill =
     !display.dndEnabled && pomodoro.status !== 'idle' && activePanel !== 'schedules'
+  const updatePill = getUpdatePillPresentation(autoUpdateState, display.dndEnabled)
 
   return (
     <main
@@ -1337,7 +1351,7 @@ export function App() {
             hasUrgentBanner ||
             (!display.dndEnabled && mailbox.unreadCount > 0) ||
             display.dndEnabled ||
-            Boolean(updateInfo?.hasUpdate)
+            Boolean(updatePill)
               ? 'controls-visible'
               : ''
           }`}
@@ -1560,16 +1574,27 @@ export function App() {
             <span className="ctrl-pill clock-pill" title="현재 시각">
               {snapshot.clockLabel}
             </span>
-            {updateInfo?.hasUpdate && updateInfo.latestVersion && (
-              <button
-                type="button"
-                className="ctrl-pill update-pill"
-                onClick={() => window.tinytree?.openExternalUrl(updateInfo.releaseUrl)}
-                title={`새 버전 ${updateInfo.latestVersion} 다운로드 페이지 열기`}
-              >
-                ⬆ {updateInfo.latestVersion}
-              </button>
-            )}
+            {updatePill &&
+              (updatePill.kind === 'downloading' ? (
+                <span className="ctrl-pill update-pill downloading" title={updatePill.title}>
+                  {updatePill.label}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className={`ctrl-pill update-pill ${updatePill.kind === 'ready' ? 'ready' : ''}`}
+                  onClick={() => {
+                    if (updatePill.kind === 'ready') {
+                      window.tinytree?.installDownloadedUpdate()
+                    } else if (autoUpdateState?.releaseUrl) {
+                      window.tinytree?.openExternalUrl(autoUpdateState.releaseUrl)
+                    }
+                  }}
+                  title={updatePill.title}
+                >
+                  {updatePill.label}
+                </button>
+              ))}
             <button
               type="button"
               className="ctrl-pill"

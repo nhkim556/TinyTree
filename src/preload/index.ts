@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AppSettings,
+  AutoUpdateState,
   GoogleAuthStatus,
   Letter,
   MailboxProfile,
@@ -123,6 +124,21 @@ const bridge: TinyTreeBridge = {
   },
   checkForUpdate: (): Promise<UpdateInfo> => {
     return ipcRenderer.invoke('update:check')
+  },
+  getAutoUpdateState: (): Promise<AutoUpdateState> => {
+    return ipcRenderer.invoke('update:get-state')
+  },
+  installDownloadedUpdate: (): void => {
+    ipcRenderer.send('update:install')
+  },
+  onAutoUpdateState: (callback: (state: AutoUpdateState) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: AutoUpdateState): void => {
+      callback(state)
+    }
+    ipcRenderer.on('update:state', listener)
+    return () => {
+      ipcRenderer.removeListener('update:state', listener)
+    }
   },
   openExternalUrl: (url: string): void => {
     ipcRenderer.send('shell:open-external', url)
