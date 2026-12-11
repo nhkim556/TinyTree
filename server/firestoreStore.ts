@@ -43,6 +43,9 @@ export function letterToFirestoreFields(letter: Letter): Record<string, Firestor
   if (letter.readAt) {
     fields.readAt = { stringValue: letter.readAt }
   }
+  if (letter.editedAt) {
+    fields.editedAt = { stringValue: letter.editedAt }
+  }
   if (letter.isAnonymous) {
     fields.isAnonymous = { booleanValue: true }
   }
@@ -63,6 +66,7 @@ export function firestoreDocToLetter(doc: FirestoreDocument): Letter | null {
     stamp: (f.stamp?.stringValue as LetterStamp | undefined) ?? 'tree',
     sentAt: f.sentAt?.stringValue ?? new Date().toISOString(),
     readAt: f.readAt?.stringValue,
+    editedAt: f.editedAt?.stringValue,
     isAnonymous: f.isAnonymous?.booleanValue
   }
 }

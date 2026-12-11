@@ -647,6 +647,10 @@ function registerIpc(): void {
     return mailboxStore?.saveLetters(letters) ?? letters
   })
 
+  ipcMain.handle('mailbox:save-sent-letters', (_event, sentLetters: Letter[]) => {
+    return mailboxStore?.saveSentLetters(sentLetters) ?? sentLetters
+  })
+
   ipcMain.handle('settings:get', () => {
     return settingsStore?.read()
   })

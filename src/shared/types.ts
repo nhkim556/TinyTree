@@ -141,6 +141,8 @@ export interface Letter {
   stamp: LetterStamp
   sentAt: string
   readAt?: string
+  /** ISO timestamp set when the sender edited this letter */
+  editedAt?: string
   /** True for anonymous preset cheer letters broadcast to all TinyTree users */
   isAnonymous?: boolean
   /** True when user starred/archived this letter to keep it safe */
@@ -173,12 +175,14 @@ export interface MailboxProfile {
 export interface MailboxState {
   profile: MailboxProfile
   letters: Letter[]
+  sentLetters?: Letter[]
 }
 
 export type PostOfficeServerEvent =
   | { type: 'connected'; code: string }
   | { type: 'letter:new'; letter: Letter }
   | { type: 'letter:read'; letterId: string; readAt: string }
+  | { type: 'letter:updated'; letter: Letter }
 
 export interface AppSettings {
   themePref: ThemePreference
@@ -254,6 +258,7 @@ export interface TinyTreeBridge {
   getMailboxState: () => Promise<MailboxState>
   saveMailboxProfile: (profile: MailboxProfile) => Promise<MailboxProfile>
   saveLetters: (letters: Letter[]) => Promise<Letter[]>
+  saveSentLetters: (letters: Letter[]) => Promise<Letter[]>
   getSettings: () => Promise<AppSettings>
   saveSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>
   getAutoLaunch: () => Promise<boolean>

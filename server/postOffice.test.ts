@@ -341,4 +341,183 @@ describe('TinyTree PostOffice server', () => {
 
     aliceWs.close()
   })
+
+  it('lists sent letters, allows authenticated sender to edit sent letters with real-time WS push, and blocks unauthorized edits', async () => {
+    const senderSecret = '1'.repeat(48)
+    const recipientSecret = '2'.repeat(48)
+    const attackerSecret = '3'.repeat(48)
+    const savedById = new Map<string, Letter>()
+
+    instance = createPostOfficeServer({
+      firestore: {
+        loadLetters: async () => Array.from(savedById.values()),
+        saveLetter: async (l) => {
+          savedById.set(l.id, { ...l })
+        },
+        markLetterRead: async (id, readAt) => {
+          const prev = savedById.get(id)
+          if (prev) savedById.set(id, { ...prev, readAt })
+        },
+        loadAnonymousBroadcasts: async () => [],
+        saveAnonymousBroadcast: async () => undefined
+      }
+    })
+    const { url, wsUrl } = await instance.start(0, '127.0.0.1')
+
+    // Claim both mailboxes over WS
+    const senderWs = new WebSocket(`${wsUrl}?code=TREE-9A8K`)
+    senderWs.on('open', () => {
+      senderWs.send(JSON.stringify({ type: 'auth', secret: senderSecret }))
+    })
+    const recipientWs = new WebSocket(`${wsUrl}?code=TREE-2B3C`)
+    recipientWs.on('open', () => {
+      recipientWs.send(JSON.stringify({ type: 'auth', secret: recipientSecret }))
+    })
+    await waitForEvent(senderWs, (ev) => ev.type === 'connected')
+    await waitForEvent(recipientWs, (ev) => ev.type === 'connected')
+
+    // Send a letter from TREE-9A8K to TREE-2B3C
+    const sendRes = await fetch(`${url}/api/letters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fromCode: 'TREE-9A8K',
+        fromNickname: '산타',
+        toCode: 'TREE-2B3C',
+        body: '오늘 저녁에 커피 한 잔 할까요?',
+        stamp: 'tree',
+        secret: senderSecret
+      })
+    })
+    expect(sendRes.status).toBe(201)
+    const { letter: created } = (await sendRes.json()) as { letter: Letter }
+
+    // POST /api/sent returns the sent letter for authenticated sender
+    const sentRes = await fetch(`${url}/api/sent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'TREE-9A8K', secret: senderSecret })
+    })
+    expect(sentRes.status).toBe(200)
+    const { letters: sentList } = (await sentRes.json()) as { letters: Letter[] }
+    expect(sentList).toHaveLength(1)
+    expect(sentList[0].id).toBe(created.id)
+
+    // Wrong secret and missing secret cannot view sender's sent list
+    const snoopSentRes = await fetch(`${url}/api/sent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'TREE-9A8K', secret: attackerSecret })
+    })
+    expect(snoopSentRes.status).toBe(403)
+    const secretlessSentRes = await fetch(`${url}/api/sent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'TREE-7Z6Y' })
+    })
+    expect(secretlessSentRes.status).toBe(403)
+
+    // Probing a nonexistent letterId cannot claim an unclaimed mailbox code
+    const fakeEditRes = await fetch(`${url}/api/letters/ltr-does-not-exist/edit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fromCode: 'TREE-7Z6Y',
+        body: '유령 편지',
+        secret: attackerSecret
+      })
+    })
+    expect(fakeEditRes.status).toBe(404)
+    const unclaimedStillOpen = await fetch(`${url}/api/inbox`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'TREE-7Z6Y', secret: '4'.repeat(48) })
+    })
+    expect(unclaimedStillOpen.status).toBe(200)
+
+    // Recipient (non-sender) cannot edit sender's letter
+    const nonSenderEdit = await fetch(`${url}/api/letters/${created.id}/edit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fromCode: 'TREE-2B3C',
+        body: '내가 몰래 수정',
+        secret: recipientSecret
+      })
+    })
+    expect(nonSenderEdit.status).toBe(403)
+
+    // Attacker spoofing sender code with wrong secret gets 403
+    const spoofEdit = await fetch(`${url}/api/letters/${created.id}/edit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fromCode: 'TREE-9A8K',
+        body: '사칭 수정',
+        secret: attackerSecret
+      })
+    })
+    expect(spoofEdit.status).toBe(403)
+
+    // Empty body is rejected with 400
+    const emptyEdit = await fetch(`${url}/api/letters/${created.id}/edit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fromCode: 'TREE-9A8K',
+        body: '   ',
+        secret: senderSecret
+      })
+    })
+    expect(emptyEdit.status).toBe(400)
+
+    // Legitimate sender edits body & stamp -> recipient gets live letter:updated WS event
+    const recipientUpdatedPromise = waitForEvent(recipientWs, (ev) => ev.type === 'letter:updated')
+    const editRes = await fetch(`${url}/api/letters/${created.id}/edit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fromCode: 'TREE-9A8K',
+        body: '오늘 저녁 7시에 코코아 한 잔 어때요?',
+        stamp: 'santa',
+        secret: senderSecret
+      })
+    })
+    expect(editRes.status).toBe(200)
+    const { letter: updated } = (await editRes.json()) as { letter: Letter }
+    expect(updated.body).toBe('오늘 저녁 7시에 코코아 한 잔 어때요?')
+    expect(updated.stamp).toBe('santa')
+    expect(updated.editedAt).toBeTruthy()
+
+    const pushedUpdate = await recipientUpdatedPromise
+    expect(pushedUpdate.type).toBe('letter:updated')
+    if (pushedUpdate.type === 'letter:updated') {
+      expect(pushedUpdate.letter.id).toBe(created.id)
+      expect(pushedUpdate.letter.body).toBe('오늘 저녁 7시에 코코아 한 잔 어때요?')
+      expect(pushedUpdate.letter.stamp).toBe('santa')
+      expect(pushedUpdate.letter.editedAt).toBe(updated.editedAt)
+    }
+
+    // Firestore persistence recorded the edited content
+    expect(savedById.get(created.id)?.body).toBe('오늘 저녁 7시에 코코아 한 잔 어때요?')
+    expect(savedById.get(created.id)?.editedAt).toBe(updated.editedAt)
+
+    // When recipient marks letter as read, sender receives live letter:read event
+    const senderReadPromise = waitForEvent(senderWs, (ev) => ev.type === 'letter:read')
+    const readRes = await fetch(`${url}/api/letters/${created.id}/read`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret: recipientSecret })
+    })
+    expect(readRes.status).toBe(200)
+    const pushedRead = await senderReadPromise
+    expect(pushedRead.type).toBe('letter:read')
+    if (pushedRead.type === 'letter:read') {
+      expect(pushedRead.letterId).toBe(created.id)
+      expect(pushedRead.readAt).toBeTruthy()
+    }
+
+    senderWs.close()
+    recipientWs.close()
+  })
 })

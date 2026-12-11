@@ -84,6 +84,9 @@ const bridge: TinyTreeBridge = {
   saveLetters: (letters: Letter[]): Promise<Letter[]> => {
     return ipcRenderer.invoke('mailbox:save-letters', letters)
   },
+  saveSentLetters: (letters: Letter[]): Promise<Letter[]> => {
+    return ipcRenderer.invoke('mailbox:save-sent-letters', letters)
+  },
   getSettings: (): Promise<AppSettings> => {
     return ipcRenderer.invoke('settings:get')
   },

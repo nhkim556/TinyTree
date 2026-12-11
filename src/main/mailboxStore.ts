@@ -38,7 +38,8 @@ export class MailboxStore {
               mailboxSecret,
               friends: Array.isArray(parsed.profile.friends) ? parsed.profile.friends : []
             },
-            letters: Array.isArray(parsed.letters) ? parsed.letters : []
+            letters: Array.isArray(parsed.letters) ? parsed.letters : [],
+            sentLetters: Array.isArray(parsed.sentLetters) ? parsed.sentLetters : []
           }
           if (!hadValidSecret) {
             this.write(nextState)
@@ -52,7 +53,8 @@ export class MailboxStore {
 
     const initial: MailboxState = {
       profile: createDefaultProfile(),
-      letters: []
+      letters: [],
+      sentLetters: []
     }
     this.write(initial)
     return initial
@@ -74,5 +76,11 @@ export class MailboxStore {
     const current = this.read()
     this.write({ ...current, letters })
     return letters
+  }
+
+  saveSentLetters(sentLetters: Letter[]): Letter[] {
+    const current = this.read()
+    this.write({ ...current, sentLetters })
+    return sentLetters
   }
 }

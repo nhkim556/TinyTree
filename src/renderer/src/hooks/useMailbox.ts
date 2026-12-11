@@ -17,11 +17,13 @@ import type {
 
 const LOCAL_MAILBOX_KEY = 'tinytree:mailbox'
 const LOCAL_DISMISSED_LETTERS_KEY = 'tinytree:dismissed-letters'
+const LOCAL_DISMISSED_SENT_KEY = 'tinytree:dismissed-sent-letters'
 const MAX_DISMISSED_IDS = 200
+const MAX_LOCAL_SENT_LETTERS = 100
 
-function loadDismissedIds(): Set<string> {
+function loadIdSet(storageKey: string): Set<string> {
   try {
-    const raw = window.localStorage.getItem(LOCAL_DISMISSED_LETTERS_KEY)
+    const raw = window.localStorage.getItem(storageKey)
     if (!raw) return new Set()
     const parsed = JSON.parse(raw)
     if (Array.isArray(parsed)) {
@@ -33,10 +35,10 @@ function loadDismissedIds(): Set<string> {
   return new Set()
 }
 
-function saveDismissedIds(ids: Set<string>): void {
+function saveIdSet(storageKey: string, ids: Set<string>): void {
   try {
     const list = Array.from(ids).slice(-MAX_DISMISSED_IDS)
-    window.localStorage.setItem(LOCAL_DISMISSED_LETTERS_KEY, JSON.stringify(list))
+    window.localStorage.setItem(storageKey, JSON.stringify(list))
   } catch {
     // ignore storage errors
   }
@@ -65,7 +67,8 @@ function loadLocalMailbox(): MailboxState {
             mailboxSecret,
             friends: Array.isArray(parsed.profile.friends) ? parsed.profile.friends : []
           },
-          letters: Array.isArray(parsed.letters) ? parsed.letters : []
+          letters: Array.isArray(parsed.letters) ? parsed.letters : [],
+          sentLetters: Array.isArray(parsed.sentLetters) ? parsed.sentLetters : []
         }
         if (!hadValidSecret) {
           window.localStorage.setItem(LOCAL_MAILBOX_KEY, JSON.stringify(state))
@@ -76,7 +79,11 @@ function loadLocalMailbox(): MailboxState {
   } catch {
     // ignore storage errors
   }
-  const initial: MailboxState = { profile: createDefaultProfile(), letters: [] }
+  const initial: MailboxState = {
+    profile: createDefaultProfile(),
+    letters: [],
+    sentLetters: []
+  }
   try {
     window.localStorage.setItem(LOCAL_MAILBOX_KEY, JSON.stringify(initial))
   } catch {
@@ -123,6 +130,7 @@ function mergeLetters(
 export interface UseMailboxResult {
   profile: MailboxProfile
   letters: Letter[]
+  sentLetters: Letter[]
   unreadCount: number
   connected: boolean
   updateProfile: (patch: Partial<MailboxProfile>) => void
@@ -131,6 +139,12 @@ export interface UseMailboxResult {
     body: string,
     stamp: LetterStamp
   ) => Promise<{ ok: boolean; message: string }>
+  editSentLetter: (
+    letterId: string,
+    body: string,
+    stamp: LetterStamp
+  ) => Promise<{ ok: boolean; message: string }>
+  deleteSentLetter: (letterId: string) => void
   sendAnonymousCheer: (presetId: string) => Promise<{ ok: boolean; message: string }>
   markAsRead: (letterId: string) => void
   toggleArchiveLetter: (letterId: string) => void
@@ -141,9 +155,11 @@ export interface UseMailboxResult {
 export function useMailbox(): UseMailboxResult {
   const [profile, setProfile] = useState<MailboxProfile>(() => createDefaultProfile())
   const [letters, setLetters] = useState<Letter[]>([])
+  const [sentLetters, setSentLetters] = useState<Letter[]>([])
   const [hydrated, setHydrated] = useState(false)
   const [connected, setConnected] = useState(false)
-  const dismissedIdsRef = useRef<Set<string>>(loadDismissedIds())
+  const dismissedIdsRef = useRef<Set<string>>(loadIdSet(LOCAL_DISMISSED_LETTERS_KEY))
+  const dismissedSentIdsRef = useRef<Set<string>>(loadIdSet(LOCAL_DISMISSED_SENT_KEY))
 
   const effectiveServerUrl = profile.serverUrl.trim() || DEFAULT_POST_SERVER_URL
   const acceptAnonymous = profile.acceptAnonymous !== false
@@ -184,6 +200,22 @@ export function useMailbox(): UseMailboxResult {
     })
   }, [])
 
+  const persistSentLetters = useCallback((updater: (prev: Letter[]) => Letter[]) => {
+    setSentLetters((prev) => {
+      const next = updater(prev).slice(0, MAX_LOCAL_SENT_LETTERS)
+      if (window.tinytree) {
+        void window.tinytree.saveSentLetters(next)
+      } else {
+        const current = loadLocalMailbox()
+        window.localStorage.setItem(
+          LOCAL_MAILBOX_KEY,
+          JSON.stringify({ ...current, sentLetters: next })
+        )
+      }
+      return next
+    })
+  }, [])
+
   // Initial hydrate
   useEffect(() => {
     let active = true
@@ -194,6 +226,7 @@ export function useMailbox(): UseMailboxResult {
       if (!active) return
       setProfile(state.profile)
       setLetters(state.letters)
+      setSentLetters(Array.isArray(state.sentLetters) ? state.sentLetters : [])
       setHydrated(true)
     }
     void load()
@@ -202,7 +235,7 @@ export function useMailbox(): UseMailboxResult {
     }
   }, [])
 
-  // Connect WebSocket & sync inbox with Post Office server (offline-friendly with backoff)
+  // Connect WebSocket & sync inbox/sent with Post Office server (offline-friendly with backoff)
   useEffect(() => {
     if (!hydrated || !effectiveServerUrl || !isValidMailboxCode(profile.myCode)) return
 
@@ -234,7 +267,6 @@ export function useMailbox(): UseMailboxResult {
           })
         })
         if (res.status === 404) {
-          // Graceful fallback if Post Office server has not yet been redeployed with /api/inbox
           res = await fetch(
             `${base}/api/letters?code=${encodeURIComponent(profile.myCode)}&includeAnonymous=${includeAnon ? 'true' : 'false'}`
           )
@@ -252,10 +284,31 @@ export function useMailbox(): UseMailboxResult {
       }
     }
 
+    const syncSent = async (): Promise<void> => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+      try {
+        const base = effectiveServerUrl.replace(/\/+$/, '')
+        const res = await fetch(`${base}/api/sent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code: profile.myCode,
+            secret: profile.mailboxSecret
+          })
+        })
+        if (!res.ok) return
+        const data = (await res.json()) as { letters?: Letter[] }
+        if (Array.isArray(data.letters) && !closed) {
+          persistSentLetters((prev) => mergeLetters(prev, data.letters!, dismissedSentIdsRef.current))
+        }
+      } catch {
+        // Ignore if server offline or pre-redeploy
+      }
+    }
+
     const scheduleReconnect = (): void => {
       if (closed) return
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        // Pause retries while offline; `online` listener will reconnect immediately
         return
       }
       clearRetry()
@@ -290,6 +343,7 @@ export function useMailbox(): UseMailboxResult {
         }
         setConnected(true)
         void syncInbox()
+        void syncSent()
       }
 
       ws.onmessage = (ev) => {
@@ -302,6 +356,36 @@ export function useMailbox(): UseMailboxResult {
             persistLetters((prev) =>
               prev.map((l) =>
                 l.id === event.letterId ? { ...l, readAt: event.readAt } : l
+              )
+            )
+            persistSentLetters((prev) =>
+              prev.map((l) =>
+                l.id === event.letterId ? { ...l, readAt: event.readAt } : l
+              )
+            )
+          } else if (event.type === 'letter:updated') {
+            persistLetters((prev) =>
+              prev.map((l) =>
+                l.id === event.letter.id
+                  ? {
+                      ...l,
+                      body: event.letter.body,
+                      stamp: event.letter.stamp,
+                      editedAt: event.letter.editedAt
+                    }
+                  : l
+              )
+            )
+            persistSentLetters((prev) =>
+              prev.map((l) =>
+                l.id === event.letter.id
+                  ? {
+                      ...l,
+                      body: event.letter.body,
+                      stamp: event.letter.stamp,
+                      editedAt: event.letter.editedAt
+                    }
+                  : l
               )
             )
           }
@@ -345,7 +429,14 @@ export function useMailbox(): UseMailboxResult {
       clearRetry()
       ws?.close()
     }
-  }, [effectiveServerUrl, hydrated, persistLetters, profile.mailboxSecret, profile.myCode])
+  }, [
+    effectiveServerUrl,
+    hydrated,
+    persistLetters,
+    persistSentLetters,
+    profile.mailboxSecret,
+    profile.myCode
+  ])
 
   const updateProfile = useCallback(
     (patch: Partial<MailboxProfile>) => {
@@ -369,7 +460,6 @@ export function useMailbox(): UseMailboxResult {
         return { ok: false, message: '편지 내용을 입력해 주세요' }
       }
 
-      // Save recipient in recent friends list automatically
       if (toCode !== profile.myCode && !profile.friends.some((f) => f.code === toCode)) {
         persistProfile((prev) => ({
           ...prev,
@@ -395,9 +485,15 @@ export function useMailbox(): UseMailboxResult {
           const errData = (await res.json().catch(() => ({}))) as { error?: string }
           return { ok: false, message: errData.error ?? '전송에 실패했어요' }
         }
+        const data = (await res.json().catch(() => ({}))) as { letter?: Letter }
+        if (data.letter) {
+          persistSentLetters((prev) => mergeLetters(prev, [data.letter!]))
+          if (toCode === profile.myCode) {
+            persistLetters((prev) => mergeLetters(prev, [data.letter!]))
+          }
+        }
         return { ok: true, message: `${toCode} 우체통으로 편지를 보냈어요!` }
       } catch {
-        // Offline local loopback if sending to self so users can test without server
         if (toCode === profile.myCode) {
           const localLetter: Letter = {
             id: `local-${Date.now()}`,
@@ -409,6 +505,7 @@ export function useMailbox(): UseMailboxResult {
             sentAt: new Date().toISOString()
           }
           persistLetters((prev) => mergeLetters(prev, [localLetter]))
+          persistSentLetters((prev) => mergeLetters(prev, [localLetter]))
           return { ok: true, message: '로컬 우체통에 편지가 도착했어요!' }
         }
         return {
@@ -421,11 +518,86 @@ export function useMailbox(): UseMailboxResult {
       effectiveServerUrl,
       persistLetters,
       persistProfile,
+      persistSentLetters,
       profile.friends,
       profile.mailboxSecret,
       profile.myCode,
       profile.nickname
     ]
+  )
+
+  const editSentLetter = useCallback(
+    async (
+      letterId: string,
+      rawBody: string,
+      stamp: LetterStamp
+    ): Promise<{ ok: boolean; message: string }> => {
+      const body = rawBody.trim().slice(0, 300)
+      if (!body) {
+        return { ok: false, message: '편지 내용을 입력해 주세요' }
+      }
+
+      const nowIso = new Date().toISOString()
+      if (letterId.startsWith('local-')) {
+        const applyLocalEdit = (list: Letter[]): Letter[] =>
+          list.map((l) => (l.id === letterId ? { ...l, body, stamp, editedAt: nowIso } : l))
+        persistSentLetters(applyLocalEdit)
+        persistLetters(applyLocalEdit)
+        return { ok: true, message: '보낸 편지를 수정했어요!' }
+      }
+
+      try {
+        const base = effectiveServerUrl.replace(/\/+$/, '')
+        const res = await fetch(`${base}/api/letters/${encodeURIComponent(letterId)}/edit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fromCode: profile.myCode,
+            body,
+            stamp,
+            secret: profile.mailboxSecret
+          })
+        })
+        if (res.status === 404) {
+          return {
+            ok: false,
+            message: '서버에 해당 편지가 없거나 우체국 서버 업데이트가 필요해요'
+          }
+        }
+        if (!res.ok) {
+          const errData = (await res.json().catch(() => ({}))) as { error?: string }
+          return { ok: false, message: errData.error ?? '편지 수정에 실패했어요' }
+        }
+        const data = (await res.json().catch(() => ({}))) as { letter?: Letter }
+        const editedAt = data.letter?.editedAt ?? nowIso
+        const applyUpdate = (list: Letter[]): Letter[] =>
+          list.map((l) => (l.id === letterId ? { ...l, body, stamp, editedAt } : l))
+        persistSentLetters(applyUpdate)
+        persistLetters(applyUpdate)
+        const isSelf = data.letter?.toCode === profile.myCode
+        return {
+          ok: true,
+          message: isSelf
+            ? '보낸 편지를 수정했어요!'
+            : '보낸 편지를 수정했어요! 상대방에게도 반영됩니다.'
+        }
+      } catch {
+        return {
+          ok: false,
+          message: '우체국 서버에 연결할 수 없어 수정하지 못했어요. 잠시 후 다시 시도해 주세요'
+        }
+      }
+    },
+    [effectiveServerUrl, persistLetters, persistSentLetters, profile.mailboxSecret, profile.myCode]
+  )
+
+  const deleteSentLetter = useCallback(
+    (letterId: string) => {
+      dismissedSentIdsRef.current.add(letterId)
+      saveIdSet(LOCAL_DISMISSED_SENT_KEY, dismissedSentIdsRef.current)
+      persistSentLetters((prev) => prev.filter((l) => l.id !== letterId))
+    },
+    [persistSentLetters]
   )
 
   const sendAnonymousCheer = useCallback(
@@ -476,6 +648,9 @@ export function useMailbox(): UseMailboxResult {
       persistLetters((prev) =>
         prev.map((l) => (l.id === letterId && !l.readAt ? { ...l, readAt: nowIso } : l))
       )
+      persistSentLetters((prev) =>
+        prev.map((l) => (l.id === letterId && !l.readAt ? { ...l, readAt: nowIso } : l))
+      )
       if (connected) {
         const base = effectiveServerUrl.replace(/\/+$/, '')
         void fetch(`${base}/api/letters/${encodeURIComponent(letterId)}/read`, {
@@ -485,7 +660,7 @@ export function useMailbox(): UseMailboxResult {
         }).catch(() => undefined)
       }
     },
-    [connected, effectiveServerUrl, persistLetters, profile.mailboxSecret]
+    [connected, effectiveServerUrl, persistLetters, persistSentLetters, profile.mailboxSecret]
   )
 
   const toggleArchiveLetter = useCallback(
@@ -510,7 +685,7 @@ export function useMailbox(): UseMailboxResult {
         }
       }
       if (changed) {
-        saveDismissedIds(dismissedIdsRef.current)
+        saveIdSet(LOCAL_DISMISSED_LETTERS_KEY, dismissedIdsRef.current)
       }
       return kept
     })
@@ -519,7 +694,7 @@ export function useMailbox(): UseMailboxResult {
   const deleteLetter = useCallback(
     (letterId: string) => {
       dismissedIdsRef.current.add(letterId)
-      saveDismissedIds(dismissedIdsRef.current)
+      saveIdSet(LOCAL_DISMISSED_LETTERS_KEY, dismissedIdsRef.current)
       persistLetters((prev) => prev.filter((l) => l.id !== letterId))
     },
     [persistLetters]
@@ -533,10 +708,13 @@ export function useMailbox(): UseMailboxResult {
   return {
     profile,
     letters,
+    sentLetters,
     unreadCount,
     connected,
     updateProfile,
     sendLetter,
+    editSentLetter,
+    deleteSentLetter,
     sendAnonymousCheer,
     markAsRead,
     toggleArchiveLetter,

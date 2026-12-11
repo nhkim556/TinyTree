@@ -1279,10 +1279,13 @@ export function App() {
           <MailboxPopover
             profile={mailbox.profile}
             letters={mailbox.letters}
+            sentLetters={mailbox.sentLetters}
             unreadCount={mailbox.unreadCount}
             connected={mailbox.connected}
             onUpdateProfile={mailbox.updateProfile}
             onSendLetter={mailbox.sendLetter}
+            onEditSentLetter={mailbox.editSentLetter}
+            onDeleteSentLetter={mailbox.deleteSentLetter}
             onSendAnonymousCheer={mailbox.sendAnonymousCheer}
             onMarkRead={mailbox.markAsRead}
             onToggleArchive={mailbox.toggleArchiveLetter}

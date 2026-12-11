@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   ANONYMOUS_PRESETS,
   isValidMailboxCode,
@@ -11,6 +11,7 @@ import type { Letter, LetterStamp, MailboxProfile } from '@shared/types'
 interface MailboxPopoverProps {
   profile: MailboxProfile
   letters: Letter[]
+  sentLetters: Letter[]
   unreadCount: number
   connected: boolean
   onUpdateProfile: (patch: Partial<MailboxProfile>) => void
@@ -19,6 +20,12 @@ interface MailboxPopoverProps {
     body: string,
     stamp: LetterStamp
   ) => Promise<{ ok: boolean; message: string }>
+  onEditSentLetter: (
+    letterId: string,
+    body: string,
+    stamp: LetterStamp
+  ) => Promise<{ ok: boolean; message: string }>
+  onDeleteSentLetter: (letterId: string) => void
   onSendAnonymousCheer: (presetId: string) => Promise<{ ok: boolean; message: string }>
   onMarkRead: (letterId: string) => void
   onToggleArchive: (letterId: string) => void
@@ -28,6 +35,7 @@ interface MailboxPopoverProps {
 }
 
 type InboxFilter = 'all' | 'unread' | 'archived'
+type MailboxTab = 'inbox' | 'sent' | 'compose'
 
 const STAMPS: readonly LetterStamp[] = [
   'tree',
@@ -43,10 +51,13 @@ const STAMPS: readonly LetterStamp[] = [
 export function MailboxPopover({
   profile,
   letters,
+  sentLetters,
   unreadCount,
   connected,
   onUpdateProfile,
   onSendLetter,
+  onEditSentLetter,
+  onDeleteSentLetter,
   onSendAnonymousCheer,
   onMarkRead,
   onToggleArchive,
@@ -54,10 +65,16 @@ export function MailboxPopover({
   onDeleteLetter,
   onClose
 }: MailboxPopoverProps) {
-  const [tab, setTab] = useState<'inbox' | 'compose'>('inbox')
+  const [tab, setTab] = useState<MailboxTab>('inbox')
   const [inboxFilter, setInboxFilter] = useState<InboxFilter>('all')
   const [composeMode, setComposeMode] = useState<'friend' | 'anonymous'>('friend')
   const [openLetterId, setOpenLetterId] = useState<string | null>(null)
+  const [openSentId, setOpenSentId] = useState<string | null>(null)
+  const [editingSentId, setEditingSentId] = useState<string | null>(null)
+  const [editBody, setEditBody] = useState('')
+  const [editStamp, setEditStamp] = useState<LetterStamp>('tree')
+  const [editSaving, setEditSaving] = useState(false)
+  const [editFeedback, setEditFeedback] = useState<{ ok: boolean; text: string } | null>(null)
   const [copied, setCopied] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [showFriendBook, setShowFriendBook] = useState(false)
@@ -87,6 +104,11 @@ export function MailboxPopover({
     return friendNameByCode.get(letter.fromCode) ?? letter.fromNickname
   }
 
+  const getDisplayRecipient = (letter: Letter): string => {
+    if (letter.toCode === profile.myCode) return '나에게'
+    return friendNameByCode.get(letter.toCode) ?? letter.toCode
+  }
+
   const handleSaveFriend = (): void => {
     const normalized = normalizeMailboxCode(friendCodeDraft)
     if (!isValidMailboxCode(normalized)) {
@@ -109,6 +131,7 @@ export function MailboxPopover({
   }
 
   const openLetter = letters.find((l) => l.id === openLetterId) ?? null
+  const openSentLetter = sentLetters.find((l) => l.id === openSentId) ?? null
   const activeLetters = letters.filter((l) => !l.archived)
   const archivedLetters = letters.filter((l) => Boolean(l.archived))
   const unreadActiveLetters = activeLetters.filter((l) => !l.readAt)
@@ -127,6 +150,26 @@ export function MailboxPopover({
     window.setTimeout(() => setCopied(false), 1500)
   }
 
+  const editSeqRef = useRef(0)
+
+  const resetEditState = (): void => {
+    editSeqRef.current += 1
+    setEditingSentId(null)
+    setEditBody('')
+    setEditFeedback(null)
+    setEditSaving(false)
+  }
+
+  const handleSwitchTab = (next: MailboxTab): void => {
+    setTab(next)
+    setOpenLetterId(null)
+    setOpenSentId(null)
+    resetEditState()
+    if (next === 'compose') {
+      setFeedback(null)
+    }
+  }
+
   const handleOpenLetter = (letter: Letter): void => {
     setOpenLetterId(letter.id)
     if (!letter.readAt) {
@@ -134,10 +177,48 @@ export function MailboxPopover({
     }
   }
 
+  const handleOpenSentLetter = (letter: Letter): void => {
+    setOpenSentId(letter.id)
+    resetEditState()
+  }
+
+  const handleStartEditSent = (letter: Letter): void => {
+    editSeqRef.current += 1
+    setEditingSentId(letter.id)
+    setEditBody(letter.body)
+    setEditStamp(letter.stamp)
+    setEditFeedback(null)
+    setEditSaving(false)
+  }
+
+  const handleSaveEditSent = async (e: FormEvent): Promise<void> => {
+    e.preventDefault()
+    if (!openSentLetter || editingSentId !== openSentLetter.id || editSaving) return
+    const trimmed = editBody.trim()
+    if (!trimmed) {
+      setEditFeedback({ ok: false, text: '편지 내용을 입력해 주세요' })
+      return
+    }
+    const seq = ++editSeqRef.current
+    setEditSaving(true)
+    setEditFeedback(null)
+    const result = await onEditSentLetter(openSentLetter.id, trimmed, editStamp)
+    if (editSeqRef.current !== seq) return
+    setEditSaving(false)
+    if (result.ok) {
+      setEditingSentId(null)
+      setEditFeedback({ ok: true, text: result.message })
+    } else {
+      setEditFeedback({ ok: false, text: result.message })
+    }
+  }
+
   const handleReply = (letter: Letter): void => {
     setToCode(letter.fromCode)
     setComposeMode('friend')
     setOpenLetterId(null)
+    setOpenSentId(null)
+    resetEditState()
     setTab('compose')
     setFeedback(null)
   }
@@ -220,21 +301,21 @@ export function MailboxPopover({
         <button
           type="button"
           className={`mini-btn tab-btn ${tab === 'inbox' ? 'primary' : ''}`}
-          onClick={() => {
-            setTab('inbox')
-            setOpenLetterId(null)
-          }}
+          onClick={() => handleSwitchTab('inbox')}
         >
-          📥 받은 편지 {unreadCount > 0 ? `(${unreadCount})` : `(${activeLetters.length})`}
+          📥 받은 ({unreadCount > 0 ? unreadCount : activeLetters.length})
+        </button>
+        <button
+          type="button"
+          className={`mini-btn tab-btn ${tab === 'sent' ? 'primary' : ''}`}
+          onClick={() => handleSwitchTab('sent')}
+        >
+          📤 보낸 ({sentLetters.length})
         </button>
         <button
           type="button"
           className={`mini-btn tab-btn ${tab === 'compose' ? 'primary' : ''}`}
-          onClick={() => {
-            setTab('compose')
-            setOpenLetterId(null)
-            setFeedback(null)
-          }}
+          onClick={() => handleSwitchTab('compose')}
         >
           ✉️ 편지 쓰기
         </button>
@@ -249,6 +330,7 @@ export function MailboxPopover({
               <span>
                 {openLetter.isAnonymous ? '익명 응원' : openLetter.fromCode} ·{' '}
                 {formatClock(new Date(openLetter.sentAt))}
+                {openLetter.editedAt && <em className="letter-edited-tag"> · 수정됨</em>}
               </span>
             </div>
           </div>
@@ -292,6 +374,150 @@ export function MailboxPopover({
             </div>
           </div>
         </article>
+      ) : tab === 'sent' && openSentLetter ? (
+        <article className="letter-card">
+          <div className="letter-card-head">
+            <span className="letter-stamp">
+              {STAMP_EMOJI[editingSentId === openSentLetter.id ? editStamp : openSentLetter.stamp]}
+            </span>
+            <div className="letter-sender">
+              <strong>To. {getDisplayRecipient(openSentLetter)}</strong>
+              <span>
+                {openSentLetter.toCode} · {formatClock(new Date(openSentLetter.sentAt))} ·{' '}
+                <strong className={`sent-read-text ${openSentLetter.readAt ? 'read' : 'unread'}`}>
+                  {openSentLetter.readAt ? '읽음' : '안읽음'}
+                </strong>
+                {openSentLetter.editedAt && <em className="letter-edited-tag"> · 수정됨</em>}
+              </span>
+            </div>
+          </div>
+
+          {editingSentId === openSentLetter.id ? (
+            <form className="letter-edit-form" onSubmit={handleSaveEditSent}>
+              <div className="letter-edit-stamps" role="group" aria-label="우표 변경">
+                {STAMPS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={`mini-btn stamp-edit-btn ${editStamp === s ? 'primary' : ''}`}
+                    onClick={() => setEditStamp(s)}
+                    disabled={editSaving}
+                  >
+                    {STAMP_EMOJI[s]}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                className="pixel-input letter-textarea letter-edit-textarea"
+                rows={3}
+                maxLength={300}
+                value={editBody}
+                onChange={(e) => setEditBody(e.target.value)}
+                placeholder="수정할 편지 내용을 적어보세요..."
+                disabled={editSaving}
+              />
+              {editFeedback && (
+                <span className={`feedback-text ${editFeedback.ok ? 'ok' : 'err'}`}>
+                  {editFeedback.text}
+                </span>
+              )}
+              <div className="letter-card-actions">
+                <span className="letter-edit-count">{editBody.length}/300</span>
+                <div className="popover-header-actions">
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={resetEditState}
+                    disabled={editSaving}
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="submit"
+                    className="mini-btn primary"
+                    disabled={editSaving || !editBody.trim()}
+                  >
+                    {editSaving ? '저장 중...' : '수정 저장'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          ) : (
+            <>
+              <p className="letter-body">{openSentLetter.body}</p>
+              {editFeedback && (
+                <span className={`feedback-text ${editFeedback.ok ? 'ok' : 'err'}`}>
+                  {editFeedback.text}
+                </span>
+              )}
+              <div className="letter-card-actions">
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => {
+                    setOpenSentId(null)
+                    resetEditState()
+                  }}
+                >
+                  ← 목록
+                </button>
+                <div className="popover-header-actions">
+                  {!openSentLetter.isAnonymous && (
+                    <button
+                      type="button"
+                      className="mini-btn primary"
+                      onClick={() => handleStartEditSent(openSentLetter)}
+                    >
+                      ✏️ 수정
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="mini-btn danger"
+                    onClick={() => {
+                      onDeleteSentLetter(openSentLetter.id)
+                      setOpenSentId(null)
+                      resetEditState()
+                    }}
+                  >
+                    삭제
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </article>
+      ) : tab === 'sent' ? (
+        <ul className="schedule-list mailbox-list">
+          {sentLetters.length === 0 ? (
+            <li className="schedule-empty">
+              아직 보낸 편지가 없어요. 친구에게 따뜻한 편지를 보내면 여기에서 확인하고 수정할 수 있어요!
+            </li>
+          ) : (
+            sentLetters.map((letter) => (
+              <li
+                key={letter.id}
+                className="schedule-item letter-row"
+                onClick={() => handleOpenSentLetter(letter)}
+              >
+                <div className="schedule-info">
+                  <span className="letter-row-stamp">{STAMP_EMOJI[letter.stamp]}</span>
+                  <span className="schedule-name">To. {getDisplayRecipient(letter)}</span>
+                  <span className="letter-preview">
+                    {letter.editedAt ? '(수정됨) ' : ''}
+                    {letter.body}
+                  </span>
+                </div>
+                <div className="letter-row-right">
+                  <span className={`sent-status-badge ${letter.readAt ? 'read' : 'unread'}`}>
+                    {letter.readAt ? '읽음' : '안읽음'}
+                  </span>
+                  <span className="schedule-meta">{formatClock(new Date(letter.sentAt))}</span>
+                </div>
+              </li>
+            ))
+          )}
+        </ul>
       ) : tab === 'inbox' ? (
         <>
           <div className="mailbox-filter-bar">

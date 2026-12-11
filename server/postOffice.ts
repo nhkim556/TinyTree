@@ -490,6 +490,118 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
       return
     }
 
+    // Authenticated sent-box sync (returns direct letters sent by `code`)
+    if (req.method === 'POST' && pathname === '/api/sent') {
+      if (!inboxLimiter.checkAndRecord(`inbox:${clientIp}`, maxInboxReadsPerMin, 60_000)) {
+        sendJson(res, 429, { error: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요' })
+        return
+      }
+      try {
+        const body = await readJsonBody(req)
+        const code = normalizeMailboxCode(String(body.code ?? ''))
+        if (!isValidMailboxCode(code)) {
+          sendJson(res, 400, { error: '유효한 우체통 코드가 필요합니다 (예: TREE-4K9M)' })
+          return
+        }
+        const secret = extractRequestSecret(req, body)
+        if (!secret || !verifyOrClaimMailbox(code, secret)) {
+          sendJson(res, 403, { error: '우체통 인증 정보가 일치하지 않아요' })
+          return
+        }
+        const sent = letters
+          .filter((l) => l.fromCode === code)
+          .sort((a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime())
+        sendJson(res, 200, { letters: sent })
+      } catch (err) {
+        sendJson(res, 400, {
+          error: err instanceof Error ? err.message : '요청을 처리할 수 없습니다'
+        })
+      }
+      return
+    }
+
+    const editMatch = pathname.match(/^\/api\/letters\/([^/]+)\/edit$/)
+    if (req.method === 'POST' && editMatch) {
+      if (!inboxLimiter.checkAndRecord(`edit-ip:${clientIp}`, maxInboxReadsPerMin, 60_000)) {
+        sendJson(res, 429, { error: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요' })
+        return
+      }
+      try {
+        const body = await readJsonBody(req)
+        const letterId = decodeURIComponent(editMatch[1])
+        const fromCode = normalizeMailboxCode(String(body.fromCode ?? ''))
+        const text = String(body.body ?? '').trim().slice(0, 300)
+
+        if (!isValidMailboxCode(fromCode)) {
+          sendJson(res, 400, { error: '보내는 우체통 코드 형식이 올바르지 않아요' })
+          return
+        }
+        if (!text) {
+          sendJson(res, 400, { error: '편지 내용을 입력해 주세요' })
+          return
+        }
+
+        const secret = extractRequestSecret(req, body)
+        if (!secret) {
+          sendJson(res, 403, { error: '보내는 우체통 인증 정보가 일치하지 않아요' })
+          return
+        }
+
+        if (anonymousBroadcasts.some((entry) => entry.letter.id === letterId)) {
+          sendJson(res, 400, { error: '익명 응원 편지는 수정할 수 없어요' })
+          return
+        }
+
+        const target = letters.find((l) => l.id === letterId)
+        if (!target) {
+          sendJson(res, 404, { error: '수정할 편지를 찾을 수 없어요' })
+          return
+        }
+        if (target.fromCode !== fromCode) {
+          sendJson(res, 403, { error: '내가 보낸 편지만 수정할 수 있어요' })
+          return
+        }
+        if (!verifyOrClaimMailbox(fromCode, secret)) {
+          sendJson(res, 403, { error: '보내는 우체통 인증 정보가 일치하지 않아요' })
+          return
+        }
+
+        const nowMs = Date.now()
+        if (
+          !directLimiter.checkAndRecord(`send-code:${fromCode}`, maxDirectPerWindow, directWindowMs, nowMs) ||
+          !directLimiter.checkAndRecord(`send-ip:${clientIp}`, maxDirectPerWindow * 2, directWindowMs, nowMs)
+        ) {
+          sendJson(res, 429, { error: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요' })
+          return
+        }
+
+        target.body = text
+        if (body.stamp !== undefined && isValidStamp(body.stamp)) {
+          target.stamp = body.stamp
+        }
+        target.editedAt = new Date(nowMs).toISOString()
+
+        persistFile()
+        if (firestore) {
+          void firestore.saveLetter(target).catch((err) => {
+            console.warn('[PostOffice] Firestore saveLetter (edit) failed:', err)
+          })
+        }
+
+        pushToCode(target.toCode, { type: 'letter:updated', letter: target })
+        if (target.fromCode !== target.toCode) {
+          pushToCode(target.fromCode, { type: 'letter:updated', letter: target })
+        }
+
+        sendJson(res, 200, { letter: target })
+      } catch (err) {
+        sendJson(res, 400, {
+          error: err instanceof Error ? err.message : '요청을 처리할 수 없습니다'
+        })
+      }
+      return
+    }
+
     const readMatch = pathname.match(/^\/api\/letters\/([^/]+)\/read$/)
     if (req.method === 'POST' && readMatch) {
       let body: Record<string, unknown> = {}
@@ -524,11 +636,15 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
             console.warn('[PostOffice] Firestore markLetterRead failed:', err)
           })
         }
-        pushToCode(target.toCode, {
+        const readEvent: PostOfficeServerEvent = {
           type: 'letter:read',
           letterId: target.id,
           readAt: target.readAt
-        })
+        }
+        pushToCode(target.toCode, readEvent)
+        if (target.fromCode !== target.toCode) {
+          pushToCode(target.fromCode, readEvent)
+        }
       }
       sendJson(res, 200, { letter: target })
       return
