@@ -32,7 +32,6 @@
         --pine-hover: #164226;
         --pine-tint: #e8f1eb;
         --amber: #b46d12;
-        --amber-soft: #fdf4e3;
         --border: #e3dcd0;
         --border-strong: #cfc5b4;
         --stage-bg: #151f2d;
@@ -75,6 +74,12 @@
       button {
         font: inherit;
         color: inherit;
+      }
+
+      canvas.pixel {
+        display: block;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
       }
 
       .container {
@@ -197,8 +202,7 @@
         font-weight: 700;
         cursor: pointer;
         border: 1px solid transparent;
-        transition: transform 140ms ease, background 140ms ease, border-color 140ms ease,
-          box-shadow 140ms ease;
+        transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
         white-space: nowrap;
       }
 
@@ -239,7 +243,7 @@
 
       /* ── Hero ── */
       .hero {
-        padding: 64px 0 72px;
+        padding: 60px 0 56px;
       }
 
       .hero-grid {
@@ -383,7 +387,6 @@
         text-align: center;
         word-break: keep-all;
         box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-        transition: opacity 180ms ease;
       }
 
       .demo-speech.urgent {
@@ -425,12 +428,9 @@
       }
 
       .demo-canvas {
-        display: block;
         width: 320px;
         height: 256px;
         max-width: 100%;
-        image-rendering: pixelated;
-        image-rendering: crisp-edges;
         cursor: pointer;
       }
 
@@ -495,6 +495,85 @@
         text-align: center;
       }
 
+      /* ── Cute Cast Parade Strip ── */
+      .cast-strip {
+        padding: 28px 0 34px;
+        border-top: 1px solid var(--border);
+        background: linear-gradient(180deg, rgba(242, 236, 226, 0.55) 0%, rgba(250, 247, 242, 0.2) 100%);
+      }
+
+      .cast-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px 16px;
+        margin-bottom: 16px;
+      }
+
+      .cast-label {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--pine);
+        letter-spacing: 0.02em;
+      }
+
+      .cast-say {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--ink-muted);
+        min-height: 22px;
+      }
+
+      .cast-row {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .cast-chip {
+        appearance: none;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 12px 8px 10px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        box-shadow: 0 1px 2px rgba(24, 37, 29, 0.04);
+        transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+      }
+
+      .cast-chip:hover {
+        transform: translateY(-3px);
+        border-color: var(--border-strong);
+        box-shadow: 0 8px 18px rgba(24, 37, 29, 0.07);
+      }
+
+      .cast-chip.active {
+        border-color: var(--pine);
+        background: var(--pine-tint);
+      }
+
+      .cast-canvas {
+        width: 54px;
+        height: 54px;
+      }
+
+      .cast-name {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+
+      .cast-season {
+        font-size: 11px;
+        color: var(--ink-soft);
+      }
+
       /* ── Sections ── */
       .section {
         padding: 68px 0;
@@ -531,7 +610,7 @@
         word-break: keep-all;
       }
 
-      /* ── Feature Editorial Grid (2x2 clean, spacious, no cliché icon-bento) ── */
+      /* ── Feature Editorial Grid with Pixel Vignettes ── */
       .feature-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -542,11 +621,25 @@
         background: var(--surface);
         border: 1px solid var(--border);
         border-radius: var(--radius-md);
-        padding: 26px;
+        padding: 24px;
         box-shadow: var(--shadow-sm);
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 12px;
+      }
+
+      .feature-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .feature-title-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
       }
 
       .feature-num {
@@ -562,6 +655,28 @@
         letter-spacing: -0.02em;
         line-height: 1.35;
         word-break: keep-all;
+      }
+
+      .feature-vignette {
+        flex-shrink: 0;
+        width: 112px;
+        height: 80px;
+        border-radius: 12px;
+        background: linear-gradient(180deg, #162233 0%, #0f172a 100%);
+        border: 1px solid rgba(24, 37, 29, 0.12);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+
+      .feature-vignette.spring-bg {
+        background: linear-gradient(180deg, #27324b 0%, #1d263b 100%);
+      }
+
+      .feature-vignette canvas {
+        width: 112px;
+        height: 80px;
       }
 
       .feature-card p {
@@ -593,7 +708,7 @@
         color: var(--ink);
       }
 
-      /* ── Steps ── */
+      /* ── Steps with Mini Pixel Companions ── */
       .steps-grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -605,6 +720,16 @@
         border: 1px solid var(--border);
         border-radius: var(--radius-md);
         padding: 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .step-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
       }
 
       .step-index {
@@ -612,11 +737,15 @@
         font-size: 12px;
         font-weight: 700;
         color: var(--pine);
-        margin-bottom: 8px;
+      }
+
+      .step-sprite {
+        width: 38px;
+        height: 38px;
       }
 
       .step-card h3 {
-        margin: 0 0 8px;
+        margin: 0;
         font-size: 17px;
         letter-spacing: -0.015em;
       }
@@ -628,7 +757,7 @@
         word-break: keep-all;
       }
 
-      /* ── Download Section ── */
+      /* ── Download Section with Character Cameos ── */
       .download-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -639,7 +768,7 @@
         background: var(--surface);
         border: 1px solid var(--border);
         border-radius: var(--radius-md);
-        padding: 28px;
+        padding: 26px;
         box-shadow: var(--shadow-sm);
         display: flex;
         flex-direction: column;
@@ -648,13 +777,13 @@
 
       .download-card-head {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         justify-content: space-between;
-        gap: 10px;
+        gap: 12px;
       }
 
       .download-card h3 {
-        margin: 0;
+        margin: 0 0 2px;
         font-size: 20px;
         letter-spacing: -0.02em;
       }
@@ -662,6 +791,12 @@
       .download-sub {
         font-size: 13px;
         color: var(--ink-soft);
+      }
+
+      .download-cameo {
+        width: 56px;
+        height: 52px;
+        flex-shrink: 0;
       }
 
       .download-actions {
@@ -760,7 +895,7 @@
       /* ── Footer ── */
       .site-footer {
         border-top: 1px solid var(--border);
-        padding: 28px 0 40px;
+        padding: 24px 0 36px;
         font-size: 13.5px;
         color: var(--ink-soft);
       }
@@ -771,6 +906,12 @@
         align-items: center;
         justify-content: space-between;
         gap: 14px;
+      }
+
+      .footer-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
       }
 
       .footer-links {
@@ -787,7 +928,7 @@
 
       @media (max-width: 860px) {
         .hero {
-          padding: 40px 0 52px;
+          padding: 40px 0 48px;
         }
         .hero-grid,
         .feature-grid,
@@ -798,11 +939,23 @@
         .hero-grid {
           gap: 36px;
         }
+        .cast-row {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
         .nav-links {
           display: none;
         }
         .privacy-shell {
           padding: 26px 20px;
+        }
+      }
+
+      @media (max-width: 480px) {
+        .cast-row {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .feature-top {
+          flex-direction: column-reverse;
         }
       }
     </style>
@@ -880,7 +1033,6 @@
             </div>
           </div>
 
-          <!-- Interactive Pixel-Art TinyTree Demo -->
           <div class="demo-column">
             <div class="desktop-window" aria-label="Interactive TinyTree preview">
               <div class="desktop-chrome">
@@ -897,23 +1049,18 @@
 
               <div class="demo-stage-body">
                 <div class="demo-speech" id="demo-speech">
-                  🎄 트리를 누르거나 게시판·가로등·우체통을 클릭해 보세요!
+                  🎄 트리 · 게시판 · 가로등 · 우체통을 눌러 체험해 보세요!
                 </div>
 
                 <div class="demo-scene-wrap" id="demo-scene-wrap">
-                  <button
-                    type="button"
-                    class="demo-dday"
-                    id="demo-dday"
-                    title="D-Day"
-                  >
+                  <button type="button" class="demo-dday" id="demo-dday" title="D-Day">
                     <span id="demo-dday-title">크리스마스</span>
                     <span class="demo-dday-num" id="demo-dday-num">D-14</span>
                   </button>
 
                   <canvas
                     id="hero-canvas"
-                    class="demo-canvas"
+                    class="pixel demo-canvas"
                     width="160"
                     height="128"
                   ></canvas>
@@ -966,7 +1113,56 @@
         </div>
       </section>
 
-      <!-- ── Features ── -->
+      <!-- ── Cute Character Parade Strip ── -->
+      <section class="cast-strip" aria-label="TinyTree pixel companions">
+        <div class="container">
+          <div class="cast-header">
+            <span class="cast-label" data-i18n="cast.label">
+              화면 한켠을 함께 지키는 작은 친구들 (클릭해 보세요!)
+            </span>
+            <span class="cast-say" id="cast-say">⛄ 눈사람: "오늘 하루도 파이팅!"</span>
+          </div>
+          <div class="cast-row" id="cast-row">
+            <button type="button" class="cast-chip active" data-cast="snowman">
+              <canvas class="pixel cast-canvas" width="22" height="22" data-sprite="snowman"></canvas>
+              <span class="cast-name" data-i18n="cast.snowman">눈사람</span>
+              <span class="cast-season" data-i18n="cast.winter">겨울</span>
+            </button>
+            <button type="button" class="cast-chip" data-cast="elf">
+              <canvas class="pixel cast-canvas" width="22" height="22" data-sprite="elf"></canvas>
+              <span class="cast-name" data-i18n="cast.elf">꾸미기 엘프</span>
+              <span class="cast-season" data-i18n="cast.winter">겨울</span>
+            </button>
+            <button type="button" class="cast-chip" data-cast="santa">
+              <canvas class="pixel cast-canvas" width="22" height="22" data-sprite="santa"></canvas>
+              <span class="cast-name" data-i18n="cast.santa">산타</span>
+              <span class="cast-season" data-i18n="cast.winter">겨울</span>
+            </button>
+            <button type="button" class="cast-chip" data-cast="rudolph">
+              <canvas class="pixel cast-canvas" width="22" height="22" data-sprite="rudolph"></canvas>
+              <span class="cast-name" data-i18n="cast.rudolph">루돌프</span>
+              <span class="cast-season" data-i18n="cast.winter">겨울</span>
+            </button>
+            <button type="button" class="cast-chip" data-cast="bunny">
+              <canvas class="pixel cast-canvas" width="22" height="22" data-sprite="bunny"></canvas>
+              <span class="cast-name" data-i18n="cast.bunny">봄 토끼</span>
+              <span class="cast-season" data-i18n="cast.spring">봄</span>
+            </button>
+            <button type="button" class="cast-chip" data-cast="cat">
+              <canvas class="pixel cast-canvas" width="22" height="22" data-sprite="cat"></canvas>
+              <span class="cast-name" data-i18n="cast.cat">치즈 고양이</span>
+              <span class="cast-season" data-i18n="cast.spring">봄</span>
+            </button>
+            <button type="button" class="cast-chip" data-cast="squirrel">
+              <canvas class="pixel cast-canvas" width="22" height="22" data-sprite="squirrel"></canvas>
+              <span class="cast-name" data-i18n="cast.squirrel">다람쥐</span>
+              <span class="cast-season" data-i18n="cast.spring">봄</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Features with Bespoke Pixel-Art Vignettes ── -->
       <section class="section" id="features">
         <div class="container">
           <div class="section-header">
@@ -982,8 +1178,15 @@
 
           <div class="feature-grid">
             <article class="feature-card">
-              <span class="feature-num">01</span>
-              <h3 data-i18n="f1.title">100% 무음 · 회의 중 방해금지 모드</h3>
+              <div class="feature-top">
+                <div class="feature-title-wrap">
+                  <span class="feature-num">01</span>
+                  <h3 data-i18n="f1.title">100% 무음 · 회의 중 방해금지 모드</h3>
+                </div>
+                <div class="feature-vignette" aria-hidden="true">
+                  <canvas class="pixel" id="vig-quiet" width="56" height="40"></canvas>
+                </div>
+              </div>
               <p data-i18n="f1.body">
                 어떤 소리도 내지 않아요. 빈 공간은 뒤 창으로 클릭이 통과되고, 화면 공유가 필요할
                 땐 단축키 한 번으로 알림·불꽃놀이·배지를 즉시 숨길 수 있어요.
@@ -997,8 +1200,15 @@
             </article>
 
             <article class="feature-card">
-              <span class="feature-num">02</span>
-              <h3 data-i18n="f2.title">할 일 게시판 & 멀티 D-Day 관리</h3>
+              <div class="feature-top">
+                <div class="feature-title-wrap">
+                  <span class="feature-num">02</span>
+                  <h3 data-i18n="f2.title">할 일 게시판 & 멀티 D-Day 관리</h3>
+                </div>
+                <div class="feature-vignette" aria-hidden="true">
+                  <canvas class="pixel" id="vig-board" width="56" height="40"></canvas>
+                </div>
+              </div>
               <p data-i18n="f2.body">
                 눈사람 옆 아담한 나무 게시판에 오늘의 할 일을 포스트잇처럼 붙여두세요. 완료 체크할
                 때마다 작은 불꽃이 축하해 주고, 시험·휴가·기념일 D-Day도 최대 10개까지 관리해요.
@@ -1009,8 +1219,15 @@
             </article>
 
             <article class="feature-card">
-              <span class="feature-num">03</span>
-              <h3 data-i18n="f3.title">구글 캘린더 동기화 & 무음 집중 타이머</h3>
+              <div class="feature-top">
+                <div class="feature-title-wrap">
+                  <span class="feature-num">03</span>
+                  <h3 data-i18n="f3.title">구글 캘린더 동기화 & 무음 집중 타이머</h3>
+                </div>
+                <div class="feature-vignette" aria-hidden="true">
+                  <canvas class="pixel" id="vig-clock" width="56" height="40"></canvas>
+                </div>
+              </div>
               <p data-i18n="f3.body">
                 가로등 시계를 클릭해 구글 계정(읽기 전용)이나 iCal 주소로 오늘 일정을 10분마다 자동
                 불러오세요. 회의 직전엔 1분 불꽃과 2분 상단 배너로, 집중할 땐 25/5분 포모도로로
@@ -1022,8 +1239,15 @@
             </article>
 
             <article class="feature-card">
-              <span class="feature-num">04</span>
-              <h3 data-i18n="f4.title">로그인 없는 친구 우체통 & 사계절 테마</h3>
+              <div class="feature-top">
+                <div class="feature-title-wrap">
+                  <span class="feature-num">04</span>
+                  <h3 data-i18n="f4.title">로그인 없는 친구 우체통 & 사계절 테마</h3>
+                </div>
+                <div class="feature-vignette spring-bg" aria-hidden="true">
+                  <canvas class="pixel" id="vig-mail" width="56" height="40"></canvas>
+                </div>
+              </div>
               <p data-i18n="f4.body">
                 앱 설치 시 발급되는 나만의 코드(TREE-XXXX)로 동료나 친구에게 짧은 응원을 주고받아요.
                 겨울 크리스마스 트리와 봄 벚꽃나무 테마를 언제든 전환할 수 있어요.
@@ -1046,7 +1270,10 @@
 
           <div class="steps-grid">
             <div class="step-card">
-              <div class="step-index">STEP 01</div>
+              <div class="step-head">
+                <span class="step-index">STEP 01</span>
+                <canvas class="pixel step-sprite" width="22" height="22" data-sprite="gift"></canvas>
+              </div>
               <h3 data-i18n="s1.title">OS에 맞는 파일 하나만 실행</h3>
               <p data-i18n="s1.body">
                 회원가입이나 복잡한 설정 없이 설치 파일 하나만 실행하면 바로 작업표시줄 위에 작은
@@ -1054,7 +1281,10 @@
               </p>
             </div>
             <div class="step-card">
-              <div class="step-index">STEP 02</div>
+              <div class="step-head">
+                <span class="step-index">STEP 02</span>
+                <canvas class="pixel step-sprite" width="22" height="22" data-sprite="elf"></canvas>
+              </div>
               <h3 data-i18n="s2.title">내 근무·공부 시간 설정</h3>
               <p data-i18n="s2.body">
                 트리를 클릭해 하루 시작과 종료 시간을 맞춰두세요. 시간이 흐를수록 엘프와 새들이
@@ -1062,7 +1292,10 @@
               </p>
             </div>
             <div class="step-card">
-              <div class="step-index">STEP 03</div>
+              <div class="step-head">
+                <span class="step-index">STEP 03</span>
+                <canvas class="pixel step-sprite" width="22" height="22" data-sprite="cat"></canvas>
+              </div>
               <h3 data-i18n="s3.title">내 PC 안에 안전하게 보관</h3>
               <p data-i18n="s3.body">
                 일정, 할 일, D-Day, 설정은 모두 내 컴퓨터 안에 저장돼요. 트레이 메뉴에서 언제든
@@ -1088,8 +1321,17 @@
           <div class="download-grid">
             <div class="download-card">
               <div class="download-card-head">
-                <h3>Windows</h3>
-                <span class="download-sub" id="win-version-sub">v1.0.4 · Windows 10 / 11</span>
+                <div>
+                  <h3>Windows</h3>
+                  <span class="download-sub" id="win-version-sub">v1.0.4 · Windows 10 / 11</span>
+                </div>
+                <canvas
+                  class="pixel download-cameo"
+                  width="22"
+                  height="20"
+                  data-sprite="santa"
+                  aria-hidden="true"
+                ></canvas>
               </div>
               <div class="download-actions">
                 <a
@@ -1112,8 +1354,17 @@
 
             <div class="download-card">
               <div class="download-card-head">
-                <h3>macOS</h3>
-                <span class="download-sub" id="mac-version-sub">v1.0.4 · Apple Silicon & Intel</span>
+                <div>
+                  <h3>macOS</h3>
+                  <span class="download-sub" id="mac-version-sub">v1.0.4 · Apple Silicon & Intel</span>
+                </div>
+                <canvas
+                  class="pixel download-cameo"
+                  width="22"
+                  height="20"
+                  data-sprite="bunny"
+                  aria-hidden="true"
+                ></canvas>
               </div>
               <div class="download-actions">
                 <a
@@ -1227,13 +1478,19 @@
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>© 2026 TinyTree · Crafted quietly for calm desks.</span>
+        <span class="footer-brand">
+          <canvas
+            class="pixel"
+            width="18"
+            height="16"
+            style="width: 30px; height: 26px"
+            data-sprite="squirrel"
+            aria-hidden="true"
+          ></canvas>
+          <span>© 2026 TinyTree · Crafted quietly for calm desks.</span>
+        </span>
         <div class="footer-links">
-          <a
-            href="https://github.com/nhkim556/TinyTree"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+          <a href="https://github.com/nhkim556/TinyTree" target="_blank" rel="noopener noreferrer">
             GitHub
           </a>
           <a
@@ -1252,6 +1509,388 @@
     </footer>
 
     <script>
+      // ── Authentic TinyTree Pixel Palettes & Sprites ──
+      const WIN_PAL = {
+        k: '#1a1c2c',
+        w: '#f8fafc',
+        s: '#dbeafe',
+        g: '#94a3b8',
+        d: '#475569',
+        f: '#ffccb3',
+        p: '#f472b6',
+        r: '#ef4444',
+        R: '#b91c1c',
+        e: '#22c55e',
+        E: '#15803d',
+        y: '#fde047',
+        Y: '#eab308',
+        o: '#fb923c',
+        b: '#92400e',
+        B: '#78350f',
+        c: '#b45309',
+        a: '#d97706',
+        q: '#14b8a6',
+        N: '#ff2d55'
+      }
+
+      const SPR_PAL = {
+        k: '#1f2937',
+        w: '#ffffff',
+        c: '#fef3c7',
+        p: '#f472b6',
+        o: '#fb923c',
+        O: '#ea580c',
+        t: '#d97706',
+        r: '#ef4444',
+        g: '#4ade80',
+        y: '#fde047',
+        u: '#38bdf8'
+      }
+
+      const SPRITES = {
+        snowmanA: [
+          '....kkkkkk....',
+          '....kddddk....',
+          '....krrrrk....',
+          '..kkkkkkkkkk..',
+          '....kwwwwk....',
+          '...kwwkwwkk...',
+          '...kwwwoook...',
+          '...kswwwwsk...',
+          '...krrrrrrk...',
+          '..krrwwwwrrk..',
+          '.b.kwwkwwwk.b.',
+          'b.kwwwwwwwwk.b',
+          '..kwwwkwwwwk..',
+          '..kswwwwwwsk..',
+          '..ksswwwwssk..',
+          '...kssssssk...',
+          '....kkkkkk....'
+        ],
+        snowmanB: [
+          '....kkkkkk....',
+          '....kddddk....',
+          '....krrrrk....',
+          '..kkkkkkkkkk..',
+          '....kwwwwk....',
+          '...kwwkwwkk...',
+          '...kwwwoook...',
+          '.b.kswwwwsk...',
+          '..bkrrrrrrk.b.',
+          '..krrwwwwrrk..',
+          '...kwwkwwwk...',
+          '..kwwwwwwwwk..',
+          '..kwwwkwwwwk..',
+          '..kswwwwwwsk..',
+          '..ksswwwwssk..',
+          '...kssssssk...',
+          '....kkkkkk....'
+        ],
+        elfA: [
+          '....rrr....',
+          '...rrrrr...',
+          '..rwwwwwr..',
+          '..kfffffk..',
+          '..kfkfkfk..',
+          '..kfpffpk..',
+          '...krrrk...',
+          '..keeeeek..',
+          '.kfekykefk.',
+          '..keeeeek..',
+          '...kEEEk...',
+          '...krkrk...',
+          '...kBBBk...',
+          '..kk...kk..'
+        ],
+        elfB: [
+          '.....rrr...',
+          '...rrrrr...',
+          '..rwwwwwr..',
+          '..kfffffk..',
+          '..kfkfkfk..',
+          '..kfpffpk..',
+          '.fk.krrrk..',
+          '..keekeeek.',
+          '...kekyek..',
+          '..keeeeek..',
+          '...kEEEk...',
+          '..krk.krk..',
+          '..kBk.kBk..',
+          '..kk...kk..'
+        ],
+        santaA: [
+          '......rrrrw.......',
+          '.....rrrrrrw......',
+          '....wwwwwwww......',
+          '....kffffffk......',
+          '....kfkffkfk......',
+          '....kfppfpkk......',
+          '...kwwwwwwwwk.....',
+          '...kwwwwwwwwk.bbb.',
+          '..krrwwwwwwrrkbbBb',
+          '.krrrwwwwwwrrrbBBb',
+          '.kfrrrrrrrrrrkbBBb',
+          '..krrkkYYkkrrkbbb.',
+          '..krrrrrrrrrrk....',
+          '..kwwwwwwwwwwk....',
+          '...krrrrrrrrk.....',
+          '...krrr..rrrk.....',
+          '...kRRk..kRRk.....',
+          '...kkkk..kkkk.....'
+        ],
+        santaB: [
+          '......rrrrw.......',
+          '.....rrrrrrw......',
+          '....wwwwwwww...ff.',
+          '....kffffffk..krrk',
+          '....kfkffkfk..krrk',
+          '....kfppfpkk.krrk.',
+          '...kwwwwwwwwkrrk..',
+          '...kwwwwwwwwkrk...',
+          '..krrwwwwwwrrk....',
+          '.krrrwwwwwwrrk....',
+          '.kfrrrrrrrrrrk....',
+          '..krrkkYYkkrrk....',
+          '..krrrrrrrrrrk....',
+          '..kwwwwwwwwwwk....',
+          '...krrrrrrrrk.....',
+          '...krrr..rrrk.....',
+          '...kRRk..kRRk.....',
+          '...kkkk..kkkk.....'
+        ],
+        rudolphA: [
+          '..a...a...........',
+          '...a.a.a..........',
+          '..a.a.a...........',
+          '...kkk............',
+          '..kccck...........',
+          '.kcfccck..........',
+          'kNcccck...........',
+          '.kkkkcck..........',
+          '....krrrk.........',
+          '...krrerrkkkkkkkk.',
+          '...kerrkccccccccck',
+          '....kkkcccccccccck',
+          '.....kccccccccbckw',
+          '.....kcccccccbcck.',
+          '......kcccccccck..',
+          '......kcck..kcck..',
+          '......kcck..kcck..',
+          '......kBBk..kBBk..',
+          '......kkkk..kkkk..'
+        ],
+        rudolphB: [
+          '..a...a...........',
+          '...a.a.a..........',
+          '..a.a.a...........',
+          '...kkk............',
+          '..kccck...........',
+          '.kcfccck..........',
+          'kNcccck...........',
+          '.kkkkcck..........',
+          '....krrrk.........',
+          '...krrerrkkkkkkkk.',
+          '...kerrkccccccccck',
+          '....kkkcccccccccck',
+          '.....kccccccccbckw',
+          '.....kcccccccbcck.',
+          '.....kcck....kcck.',
+          '....kcck......kcck',
+          '....kBBk......kBBk',
+          '....kkkk......kkkk',
+          '..................'
+        ],
+        bunnyA: [
+          '..kk..kk....',
+          '.kwwkkwwk...',
+          '.kwpk.kwpk..',
+          '.kwwk.kwwk..',
+          '..kwwwwwwk..',
+          '.kwwwwwwwwk.',
+          '.kwkwwwwkwk.',
+          '.kwpwwwwpwk.',
+          '..kwwwwwwk..',
+          '.kwwwwwwwwk.',
+          '.kwwwwwwwwkw',
+          '..kwwwwwwk..',
+          '..kwwkkwwk..',
+          '..kkk..kkk..'
+        ],
+        bunnyB: [
+          '..kk..kk....',
+          '.kwwkkwwk...',
+          '.kwpk.kwpk..',
+          '.kwwk.kwwk..',
+          '..kwwwwwwk..',
+          '.kwwwwwwwwk.',
+          '.kwkwwwwkwk.',
+          '.kwpwwwwpwk.',
+          '..kwwwwwwk..',
+          '.kwwwwwwwwkw',
+          '.kwwwwwwwwk.',
+          '..kwwkkwwk..',
+          '..kkk..kkk..',
+          '............'
+        ],
+        catA: [
+          '.kk.....kk.....',
+          'koOk...koOk....',
+          'kooOkkkoook....',
+          'koooooooooOk...',
+          'kokooooookOk...',
+          'koopoooopoOk...',
+          '.kooccccoOk..kk',
+          '..koooooOk..kOk',
+          '..koOoooOkkkoOk',
+          '..kcoooocooOOk.',
+          '..kcoooocOOk...',
+          '..koottook.....',
+          '..kookkook.....',
+          '..kkk..kkk.....'
+        ],
+        catB: [
+          '.kk.....kk..kk.',
+          'koOk...koOkkook',
+          'kooOkkkoookook.',
+          'koooooooooOkk..',
+          'kokooooookOk...',
+          'koopoooopoOk...',
+          '.kooccccoOk..kk',
+          '..koooooOk..kOk',
+          '..koOoooOkkkoOk',
+          '..kcoooocooOOk.',
+          '..kcoooocOOk...',
+          '..koottook.....',
+          '..kookkook.....',
+          '..kkk..kkk.....'
+        ],
+        squirrelA: [
+          '.........kkkk..',
+          '..kk.kk.koooOk.',
+          '..ktttkkoooOOOk',
+          '.ktttttkookOOOk',
+          '.ktktttkokOOOk.',
+          '.kttccckkOOOk..',
+          '..ktttttkOOk...',
+          '.kttccttttk....',
+          '.kttccttttk....',
+          '..kttttttk.....',
+          '..kttk.ktk.....',
+          '..kkk..kkk.....'
+        ],
+        squirrelB: [
+          '........kkkk...',
+          '..kk.kkkoooOk..',
+          '..ktttkkoooOOOk',
+          '.ktttttkookOOOk',
+          '.ktktttkokOOOk.',
+          '.kttccckkOOOk..',
+          '..ktttttkOOk...',
+          '.kttccttttk....',
+          '..kttttttk.....',
+          '.kttk...ktk....',
+          '.kkk....kkk....',
+          '...............'
+        ],
+        gift: [
+          '...yy.yy...',
+          '..yyyyyyy..',
+          '.krrryrrrk.',
+          '.krrryrrrk.',
+          '.kyyyyyyyk.',
+          '.krrryrrrk.',
+          '.kRRRyRRRk.',
+          '.kkkkkkkkk.'
+        ]
+      }
+
+      function drawGrid(ctx, grid, pal, ox, oy) {
+        for (let r = 0; r < grid.length; r++) {
+          const line = grid[r]
+          for (let c = 0; c < line.length; c++) {
+            const ch = line[c]
+            if (ch === '.' || ch === ' ') continue
+            const col = pal[ch]
+            if (!col) continue
+            ctx.fillStyle = col
+            ctx.fillRect(Math.round(ox + c), Math.round(oy + r), 1, 1)
+          }
+        }
+      }
+
+      function drawCompactNoticeBoard(ctx, bx, by, style, todoMode, ms, hovered = false) {
+        const bw = 15
+        const bh = 14
+        if (hovered) {
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.24)'
+          ctx.fillRect(bx - 2, by - 4, bw + 4, bh + 6)
+        }
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.3)'
+        ctx.fillRect(bx + 1, by + bh, bw - 2, 1)
+        ctx.fillStyle = hovered ? '#fde047' : '#451a03'
+        ctx.fillRect(bx, by, bw, bh)
+        ctx.fillStyle = '#92400e'
+        ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2)
+        ctx.fillStyle = '#d9a066'
+        ctx.fillRect(bx + 2, by + 2, bw - 4, bh - 4)
+        ctx.fillStyle = '#451a03'
+        ctx.fillRect(bx - 1, by - 1, bw + 2, 2)
+        ctx.fillRect(bx + 1, by - 2, bw - 2, 1)
+        ctx.fillRect(bx + 3, by - 3, bw - 6, 1)
+
+        if (style === 'winter') {
+          ctx.fillStyle = '#f8fafc'
+          ctx.fillRect(bx + 3, by - 3, bw - 6, 1)
+          ctx.fillRect(bx + 1, by - 2, bw - 2, 1)
+          ctx.fillStyle = '#e0f2fe'
+          ctx.fillRect(bx, by - 1, 3, 1)
+          ctx.fillRect(bx + bw - 3, by - 1, 3, 1)
+        } else {
+          ctx.fillStyle = '#fbcfe8'
+          ctx.fillRect(bx + 3, by - 3, 4, 1)
+          ctx.fillRect(bx + 9, by - 2, 3, 1)
+          ctx.fillStyle = '#f472b6'
+          ctx.fillRect(bx + 4, by - 2, 2, 1)
+        }
+
+        if (todoMode === 4) {
+          const pulse = Math.sin(ms / 400) > 0
+          ctx.fillStyle = '#f0fdf4'
+          ctx.fillRect(bx + 4, by + 4, 7, 7)
+          ctx.fillStyle = '#22c55e'
+          ctx.fillRect(bx + 7, by + 3, 1, 1)
+          ctx.fillStyle = pulse ? '#16a34a' : '#22c55e'
+          ctx.fillRect(bx + 5, by + 7, 1, 2)
+          ctx.fillRect(bx + 6, by + 8, 1, 2)
+          ctx.fillRect(bx + 7, by + 7, 1, 2)
+          ctx.fillRect(bx + 8, by + 6, 1, 2)
+          ctx.fillRect(bx + 9, by + 5, 1, 2)
+        } else if (todoMode > 0) {
+          const notes = [
+            { x: bx + 3, y: by + 3, bg: '#fef08a', pin: '#ef4444' },
+            { x: bx + 8, y: by + 3, bg: '#bae6fd', pin: '#f59e0b' },
+            { x: bx + 5, y: by + 7, bg: '#fecdd3', pin: '#22c55e' }
+          ]
+          for (let i = 0; i < Math.min(3, todoMode); i++) {
+            const n = notes[i]
+            ctx.fillStyle = n.bg
+            ctx.fillRect(n.x, n.y, 4, 4)
+            ctx.fillStyle = '#475569'
+            ctx.fillRect(n.x + 1, n.y + 2, 2, 1)
+            ctx.fillStyle = n.pin
+            ctx.fillRect(n.x + 2, n.y - 1, 1, 1)
+          }
+        } else {
+          ctx.fillStyle = '#fef9c3'
+          ctx.fillRect(bx + 4, by + 4, 7, 6)
+          ctx.fillStyle = '#ef4444'
+          ctx.fillRect(bx + 7, by + 3, 1, 1)
+          ctx.fillStyle = '#94a3b8'
+          ctx.fillRect(bx + 5, by + 6, 5, 1)
+          ctx.fillRect(bx + 5, by + 8, 3, 1)
+        }
+      }
+
       // ── Bilingual Dictionary (KO / EN) ──
       const I18N = {
         ko: {
@@ -1270,6 +1909,16 @@
           'demo.chromeTitle': '라이브 데모 · 직접 클릭해 보세요',
           'demo.caption':
             '트리(꾸미기) · 게시판(할 일) · 가로등(일정/집중) · 우체통(편지) · 🎄/🌸 테마 전환',
+          'cast.label': '화면 한켠을 함께 지키는 작은 친구들 (클릭해 보세요!)',
+          'cast.snowman': '눈사람',
+          'cast.elf': '꾸미기 엘프',
+          'cast.santa': '산타',
+          'cast.rudolph': '루돌프',
+          'cast.bunny': '봄 토끼',
+          'cast.cat': '치즈 고양이',
+          'cast.squirrel': '다람쥐',
+          'cast.winter': '겨울',
+          'cast.spring': '봄',
           'features.kicker': 'Core Features',
           'features.title': '업무와 공부를 방해하지 않는 4가지 조용한 기능',
           'features.desc':
@@ -1362,6 +2011,16 @@
           'demo.chromeTitle': 'Live Demo · Click any object',
           'demo.caption':
             'Click the tree, notice board, streetlamp clock, mailbox, or 🎄/🌸 theme switch',
+          'cast.label': 'Meet your quiet desk companions (click any friend!)',
+          'cast.snowman': 'Snowman',
+          'cast.elf': 'Tree Elf',
+          'cast.santa': 'Santa',
+          'cast.rudolph': 'Rudolph',
+          'cast.bunny': 'Spring Bunny',
+          'cast.cat': 'Cheese Cat',
+          'cast.squirrel': 'Squirrel',
+          'cast.winter': 'Winter',
+          'cast.spring': 'Spring',
           'features.kicker': 'Core Features',
           'features.title': 'Four quiet rituals that never interrupt your focus',
           'features.desc':
@@ -1440,7 +2099,39 @@
         }
       }
 
+      const CAST_QUOTES = {
+        snowman: {
+          ko: '⛄ 눈사람: "할 일 게시판 아래에서 조용히 응원하고 있어요!"',
+          en: '⛄ Snowman: "Cheering quietly right under your notice board!"'
+        },
+        elf: {
+          ko: '🧝 꾸미기 엘프: "일하는 동안 트리에 오너먼트를 하나씩 달아요!"',
+          en: '🧝 Tree Elf: "Adding ornaments one by one across your workday!"'
+        },
+        santa: {
+          ko: '🎅 산타: "하루 두 번, 깜짝 방문해서 조용히 손을 흔들고 가요!"',
+          en: '🎅 Santa: "Dropping by twice a day for a quiet surprise wave!"'
+        },
+        rudolph: {
+          ko: '🦌 루돌프: "회의가 다가오거나 퇴근 시간이 되면 신나게 점프해요!"',
+          en: '🦌 Rudolph: "Hops excitedly when a meeting is near or work wraps up!"'
+        },
+        bunny: {
+          ko: '🐰 봄 토끼: "봄 벚꽃 테마에서 깡총깡총 뛰어놀아요!"',
+          en: '🐰 Spring Bunny: "Hopping gently beside the cherry blossom tree!"'
+        },
+        cat: {
+          ko: '🐱 치즈 고양이: "야옹~ 봄 테마에 가끔 놀러 와서 인사해요!"',
+          en: '🐱 Cheese Cat: "Meow~ Visits the sakura picnic to say hello!"'
+        },
+        squirrel: {
+          ko: '🐿️ 다람쥐: "벚꽃 잎이 날릴 때 도토리 대신 휴식을 챙겨줘요!"',
+          en: '🐿️ Squirrel: "Watching falling sakura petals right next to your clock!"'
+        }
+      }
+
       let currentLang = 'ko'
+      let selectedCast = 'snowman'
       let latestVersion = 'v1.0.4'
       let detectedPlatform = 'win'
 
@@ -1456,8 +2147,7 @@
         return {
           win: `${base}/TinyTree-Setup-${clean}.exe`,
           macArm: `${base}/TinyTree-${clean}-arm64.dmg`,
-          macIntel: `${base}/TinyTree-${clean}.dmg`,
-          page: `https://github.com/nhkim556/TinyTree/releases/tag/v${clean}`
+          macIntel: `${base}/TinyTree-${clean}.dmg`
         }
       }
 
@@ -1465,19 +2155,12 @@
         const urls = getReleaseAssetUrls(latestVersion)
         const primaryBtn = document.getElementById('primary-download-btn')
         const primaryLabel = document.getElementById('primary-download-label')
-        const versionBadge = document.getElementById('release-version-badge')
-        const winBtn = document.getElementById('dl-win-btn')
-        const macArmBtn = document.getElementById('dl-mac-arm-btn')
-        const macIntelBtn = document.getElementById('dl-mac-x64-btn')
-        const winSub = document.getElementById('win-version-sub')
-        const macSub = document.getElementById('mac-version-sub')
-
-        versionBadge.textContent = latestVersion
-        winBtn.href = urls.win
-        macArmBtn.href = urls.macArm
-        macIntelBtn.href = urls.macIntel
-        winSub.textContent = `${latestVersion} · Windows 10 / 11`
-        macSub.textContent = `${latestVersion} · Apple Silicon & Intel`
+        document.getElementById('release-version-badge').textContent = latestVersion
+        document.getElementById('dl-win-btn').href = urls.win
+        document.getElementById('dl-mac-arm-btn').href = urls.macArm
+        document.getElementById('dl-mac-x64-btn').href = urls.macIntel
+        document.getElementById('win-version-sub').textContent = `${latestVersion} · Windows 10 / 11`
+        document.getElementById('mac-version-sub').textContent = `${latestVersion} · Apple Silicon & Intel`
 
         if (detectedPlatform === 'mac') {
           primaryBtn.href = urls.macArm
@@ -1494,57 +2177,55 @@
         }
       }
 
+      function updateCastQuote() {
+        const q = CAST_QUOTES[selectedCast]
+        if (q) document.getElementById('cast-say').textContent = q[currentLang]
+      }
+
       function applyLanguage(lang) {
         currentLang = lang
         document.documentElement.lang = lang
         document.getElementById('lang-ko').classList.toggle('active', lang === 'ko')
         document.getElementById('lang-en').classList.toggle('active', lang === 'en')
-
         const dict = I18N[lang]
         document.querySelectorAll('[data-i18n]').forEach((el) => {
           const key = el.getAttribute('data-i18n')
-          if (key && dict[key]) {
-            el.innerHTML = dict[key]
-          }
+          if (key && dict[key]) el.innerHTML = dict[key]
         })
-
         document.title =
           lang === 'ko'
             ? 'TinyTree — 소리 없이 화면 한켠을 지키는 작은 트리'
             : 'TinyTree — A Silent Pixel Tree for Your Desk'
-
         document.getElementById('demo-dday-title').textContent =
           lang === 'ko' ? '크리스마스' : 'Christmas'
         updateDownloadLinks()
+        updateCastQuote()
         refreshDemoSpeechDefault()
       }
 
-      // ── View Routing (Landing <-> #privacy) ──
+      document.querySelectorAll('.cast-chip').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedCast = btn.getAttribute('data-cast') || 'snowman'
+          document.querySelectorAll('.cast-chip').forEach((b) => b.classList.remove('active'))
+          btn.classList.add('active')
+          updateCastQuote()
+        })
+      })
+
       function setView(view) {
-        const landing = document.getElementById('landing-view')
-        const privacy = document.getElementById('privacy-view')
-        const navPrivacy = document.getElementById('nav-privacy')
         const isPrivacy = view === 'privacy'
-        landing.classList.toggle('view-hidden', isPrivacy)
-        privacy.classList.toggle('view-hidden', !isPrivacy)
-        navPrivacy.classList.toggle('active', isPrivacy)
+        document.getElementById('landing-view').classList.toggle('view-hidden', isPrivacy)
+        document.getElementById('privacy-view').classList.toggle('view-hidden', !isPrivacy)
+        document.getElementById('nav-privacy').classList.toggle('active', isPrivacy)
         window.scrollTo({ top: 0, behavior: 'smooth' })
       }
 
       function syncRouteFromHash() {
-        if (window.location.hash === '#privacy') {
-          setView('privacy')
-        } else {
-          setView('landing')
-        }
+        setView(window.location.hash === '#privacy' ? 'privacy' : 'landing')
       }
 
-      document.getElementById('nav-privacy').onclick = () => {
-        window.location.hash = 'privacy'
-      }
-      document.getElementById('footer-privacy').onclick = () => {
-        window.location.hash = 'privacy'
-      }
+      document.getElementById('nav-privacy').onclick = () => (window.location.hash = 'privacy')
+      document.getElementById('footer-privacy').onclick = () => (window.location.hash = 'privacy')
       document.getElementById('privacy-back-btn').onclick = () => {
         window.location.hash = ''
         setView('landing')
@@ -1554,16 +2235,12 @@
         setView('landing')
       }
       ;['nav-features', 'nav-how', 'nav-download', 'header-dl-btn'].forEach((id) => {
-        document.getElementById(id).addEventListener('click', () => {
-          setView('landing')
-        })
+        document.getElementById(id).addEventListener('click', () => setView('landing'))
       })
       window.addEventListener('hashchange', syncRouteFromHash)
-
       document.getElementById('lang-ko').onclick = () => applyLanguage('ko')
       document.getElementById('lang-en').onclick = () => applyLanguage('en')
 
-      // Quietly fetch latest GitHub Release tag (falls back cleanly to v1.0.4 offline)
       detectedPlatform = detectPlatform()
       fetch('https://api.github.com/repos/nhkim556/TinyTree/releases/latest', {
         headers: { Accept: 'application/vnd.github+json' }
@@ -1577,7 +2254,7 @@
         })
         .catch(() => {})
 
-      // ── Live Interactive Pixel-Art TinyTree Demo ──
+      // ── Live Hero Demo ──
       const canvas = document.getElementById('hero-canvas')
       const ctx = canvas.getContext('2d')
       const speechEl = document.getElementById('demo-speech')
@@ -1592,7 +2269,7 @@
       const clockEl = document.getElementById('demo-clock')
 
       let demoTheme = 'winter'
-      let demoTodos = 2 // 0=empty, 1..3=notes, 4=all done
+      let demoTodos = 2
       let demoUnread = 1
       let demoDnd = false
       let demoDecorProgress = 0.85
@@ -1694,11 +2371,7 @@
       function toggleDnd() {
         demoDnd = !demoDnd
         dndBtn.classList.toggle('dnd-active', demoDnd)
-        dndBtn.textContent = demoDnd
-          ? currentLang === 'ko'
-            ? '🔕 회의중'
-            : '🔕 DND'
-          : '🔕'
+        dndBtn.textContent = demoDnd ? (currentLang === 'ko' ? '🔕 회의중' : '🔕 DND') : '🔕'
         ddayBtn.style.display = demoDnd ? 'none' : 'inline-flex'
         speechEl.classList.remove('urgent')
         setSpeech(
@@ -1750,9 +2423,7 @@
         const p = getCanvasPixel(e)
         hoverZone = hitZone(p.x, p.y)
       })
-      canvas.addEventListener('mouseleave', () => {
-        hoverZone = 'none'
-      })
+      canvas.addEventListener('mouseleave', () => (hoverZone = 'none'))
       canvas.addEventListener('click', (e) => {
         const p = getCanvasPixel(e)
         const z = hitZone(p.x, p.y)
@@ -1770,105 +2441,184 @@
         size: i % 3 === 0 ? 2 : 1
       }))
 
-      function drawFireworks(ms) {
-        const bursts = [
-          { cx: 36, cy: 30, col: '#fde047', offset: 0 },
-          { cx: 120, cy: 26, col: '#38bdf8', offset: 360 },
-          { cx: 78, cy: 18, col: '#fb7185', offset: 720 }
-        ]
+      function drawFireworks(targetCtx, ms, bursts) {
         for (const b of bursts) {
           const cycle = ((ms + b.offset) % 1100) / 1100
-          const r = cycle * 14
-          const alpha = Math.max(0, 1 - cycle)
-          ctx.fillStyle = b.col
-          ctx.globalAlpha = alpha
+          const r = cycle * (b.radius || 14)
+          targetCtx.fillStyle = b.col
+          targetCtx.globalAlpha = Math.max(0, 1 - cycle)
           for (let a = 0; a < 8; a++) {
             const ang = (a / 8) * Math.PI * 2
-            ctx.fillRect(
+            targetCtx.fillRect(
               Math.round(b.cx + Math.cos(ang) * r),
               Math.round(b.cy + Math.sin(ang) * r),
               2,
               2
             )
           }
-          ctx.globalAlpha = 1
+          targetCtx.globalAlpha = 1
         }
       }
 
-      function drawNoticeBoard(ms) {
-        const bx = 6
-        const by = 72
-        const bw = 15
-        const bh = 14
-        const hovered = hoverZone === 'board'
-        if (hovered) {
-          ctx.fillStyle = 'rgba(253, 224, 71, 0.24)'
-          ctx.fillRect(bx - 2, by - 4, bw + 4, bh + 6)
-        }
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.3)'
-        ctx.fillRect(bx + 1, by + bh, bw - 2, 1)
-        ctx.fillStyle = hovered ? '#fde047' : '#451a03'
-        ctx.fillRect(bx, by, bw, bh)
-        ctx.fillStyle = '#92400e'
-        ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2)
-        ctx.fillStyle = '#d9a066'
-        ctx.fillRect(bx + 2, by + 2, bw - 4, bh - 4)
-        ctx.fillStyle = '#451a03'
-        ctx.fillRect(bx - 1, by - 1, bw + 2, 2)
-        ctx.fillRect(bx + 1, by - 2, bw - 2, 1)
-        ctx.fillRect(bx + 3, by - 3, bw - 6, 1)
+      // ── Miniature Sprite Canvases (Cast Strip, Steps, Downloads, Footer) ──
+      const spriteCanvases = Array.from(document.querySelectorAll('canvas[data-sprite]')).map(
+        (el) => ({
+          el,
+          ctx: el.getContext('2d'),
+          kind: el.getAttribute('data-sprite')
+        })
+      )
 
-        if (demoTheme === 'winter') {
-          ctx.fillStyle = '#f8fafc'
-          ctx.fillRect(bx + 3, by - 3, bw - 6, 1)
-          ctx.fillRect(bx + 1, by - 2, bw - 2, 1)
-          ctx.fillStyle = '#e0f2fe'
-          ctx.fillRect(bx, by - 1, 3, 1)
-          ctx.fillRect(bx + bw - 3, by - 1, 3, 1)
-        } else {
-          ctx.fillStyle = '#fbcfe8'
-          ctx.fillRect(bx + 3, by - 3, 4, 1)
-          ctx.fillRect(bx + 9, by - 2, 3, 1)
-          ctx.fillStyle = '#f472b6'
-          ctx.fillRect(bx + 4, by - 2, 2, 1)
-        }
+      const vigQuiet = document.getElementById('vig-quiet').getContext('2d')
+      const vigBoard = document.getElementById('vig-board').getContext('2d')
+      const vigClock = document.getElementById('vig-clock').getContext('2d')
+      const vigMail = document.getElementById('vig-mail').getContext('2d')
 
-        if (demoTodos === 4) {
-          const pulse = Math.sin(ms / 400) > 0
-          ctx.fillStyle = '#f0fdf4'
-          ctx.fillRect(bx + 4, by + 4, 7, 7)
-          ctx.fillStyle = '#22c55e'
-          ctx.fillRect(bx + 7, by + 3, 1, 1)
-          ctx.fillStyle = pulse ? '#16a34a' : '#22c55e'
-          ctx.fillRect(bx + 5, by + 7, 1, 2)
-          ctx.fillRect(bx + 6, by + 8, 1, 2)
-          ctx.fillRect(bx + 7, by + 7, 1, 2)
-          ctx.fillRect(bx + 8, by + 6, 1, 2)
-          ctx.fillRect(bx + 9, by + 5, 1, 2)
-        } else if (demoTodos > 0) {
-          const notes = [
-            { x: bx + 3, y: by + 3, bg: '#fef08a', pin: '#ef4444' },
-            { x: bx + 8, y: by + 3, bg: '#bae6fd', pin: '#f59e0b' },
-            { x: bx + 5, y: by + 7, bg: '#fecdd3', pin: '#22c55e' }
-          ]
-          for (let i = 0; i < demoTodos; i++) {
-            const n = notes[i]
-            ctx.fillStyle = n.bg
-            ctx.fillRect(n.x, n.y, 4, 4)
-            ctx.fillStyle = '#475569'
-            ctx.fillRect(n.x + 1, n.y + 2, 2, 1)
-            ctx.fillStyle = n.pin
-            ctx.fillRect(n.x + 2, n.y - 1, 1, 1)
+      function renderSpriteTiles(ms) {
+        const slowToggle = Math.floor(ms / 620) % 2 === 0
+        const fastToggle = Math.floor(ms / 340) % 2 === 0
+        for (const item of spriteCanvases) {
+          const c = item.ctx
+          const w = item.el.width
+          const h = item.el.height
+          c.imageSmoothingEnabled = false
+          c.clearRect(0, 0, w, h)
+
+          let grid = SPRITES.snowmanA
+          let pal = WIN_PAL
+          let bob = 0
+          const isSelected =
+            item.el.closest('.cast-chip')?.getAttribute('data-cast') === selectedCast
+          const tick = isSelected ? fastToggle : slowToggle
+
+          if (item.kind === 'snowman') {
+            grid = tick ? SPRITES.snowmanB : SPRITES.snowmanA
+            bob = isSelected && tick ? -1 : 0
+          } else if (item.kind === 'elf') {
+            grid = tick ? SPRITES.elfB : SPRITES.elfA
+            bob = tick ? -1 : 0
+          } else if (item.kind === 'santa') {
+            grid = tick ? SPRITES.santaB : SPRITES.santaA
+          } else if (item.kind === 'rudolph') {
+            grid = tick ? SPRITES.rudolphB : SPRITES.rudolphA
+          } else if (item.kind === 'bunny') {
+            grid = tick ? SPRITES.bunnyB : SPRITES.bunnyA
+            pal = SPR_PAL
+            bob = tick ? -1 : 0
+          } else if (item.kind === 'cat') {
+            grid = tick ? SPRITES.catB : SPRITES.catA
+            pal = SPR_PAL
+          } else if (item.kind === 'squirrel') {
+            grid = tick ? SPRITES.squirrelB : SPRITES.squirrelA
+            pal = SPR_PAL
+          } else if (item.kind === 'gift') {
+            grid = SPRITES.gift
+            bob = tick ? -1 : 0
           }
-        } else {
-          ctx.fillStyle = '#fef9c3'
-          ctx.fillRect(bx + 4, by + 4, 7, 6)
-          ctx.fillStyle = '#ef4444'
-          ctx.fillRect(bx + 7, by + 3, 1, 1)
-          ctx.fillStyle = '#94a3b8'
-          ctx.fillRect(bx + 5, by + 6, 5, 1)
-          ctx.fillRect(bx + 5, by + 8, 3, 1)
+
+          const gw = grid[0].length
+          const gh = grid.length
+          const ox = Math.floor((w - gw) / 2)
+          const oy = Math.floor((h - gh) / 2) + bob
+          drawGrid(c, grid, pal, ox, oy)
         }
+      }
+
+      function renderFeatureVignettes(ms) {
+        const beat = Math.floor(ms / 520) % 2 === 0
+
+        // 01: Quiet Night — Crescent Moon + Calm Rudolph + Floating Zzz
+        vigQuiet.imageSmoothingEnabled = false
+        vigQuiet.clearRect(0, 0, 56, 40)
+        vigQuiet.fillStyle = '#e2e8f0'
+        vigQuiet.fillRect(0, 34, 56, 6)
+        // Moon
+        vigQuiet.fillStyle = '#fde047'
+        vigQuiet.fillRect(8, 6, 6, 6)
+        vigQuiet.fillStyle = '#162233'
+        vigQuiet.fillRect(10, 6, 4, 4)
+        // Stars
+        vigQuiet.fillStyle = beat ? '#f8fafc' : '#64748b'
+        vigQuiet.fillRect(24, 7, 1, 1)
+        vigQuiet.fillRect(46, 9, 1, 1)
+        // Quiet Rudolph
+        drawGrid(vigQuiet, SPRITES.rudolphA, WIN_PAL, 20, 16)
+        // Soft Zzz
+        const zOff = Math.floor(ms / 450) % 3
+        vigQuiet.fillStyle = '#93c5fd'
+        vigQuiet.fillRect(15, 13 - zOff, 3, 1)
+        vigQuiet.fillRect(16, 14 - zOff, 1, 1)
+        vigQuiet.fillRect(15, 15 - zOff, 3, 1)
+
+        // 02: Notice Board + Waving Snowman + Gift
+        vigBoard.imageSmoothingEnabled = false
+        vigBoard.clearRect(0, 0, 56, 40)
+        vigBoard.fillStyle = '#f8fafc'
+        vigBoard.fillRect(0, 34, 56, 6)
+        drawCompactNoticeBoard(vigBoard, 6, 8, 'winter', 3, ms)
+        drawGrid(vigBoard, beat ? SPRITES.snowmanB : SPRITES.snowmanA, WIN_PAL, 26, 18)
+        drawGrid(vigBoard, SPRITES.gift, WIN_PAL, 42, 27)
+
+        // 03: Streetlamp Clock + Cute Pixel Pomodoro Tomato + Sparks
+        vigClock.imageSmoothingEnabled = false
+        vigClock.clearRect(0, 0, 56, 40)
+        vigClock.fillStyle = '#e2e8f0'
+        vigClock.fillRect(0, 34, 56, 6)
+        // Mini sparks
+        drawFireworks(vigClock, ms, [{ cx: 18, cy: 13, col: '#fde047', offset: 0, radius: 7 }])
+        // Streetlamp on right
+        vigClock.fillStyle = '#334155'
+        vigClock.fillRect(41, 16, 2, 19)
+        vigClock.fillStyle = '#1e293b'
+        vigClock.fillRect(38, 9, 8, 8)
+        vigClock.fillStyle = '#fef3c7'
+        vigClock.fillRect(39, 10, 6, 6)
+        vigClock.fillStyle = '#0f172a'
+        vigClock.fillRect(42, 11, 1, 2)
+        vigClock.fillRect(42, 13, 2, 1)
+        vigClock.fillStyle = '#fde047'
+        vigClock.fillRect(39, 6, 6, 3)
+        // Pixel Pomodoro Tomato on left
+        const tHop = beat ? -1 : 0
+        vigClock.fillStyle = '#22c55e'
+        vigClock.fillRect(14, 22 + tHop, 5, 2)
+        vigClock.fillRect(16, 20 + tHop, 1, 2)
+        vigClock.fillStyle = '#ef4444'
+        vigClock.fillRect(12, 24 + tHop, 9, 9)
+        vigClock.fillStyle = '#fca5a5'
+        vigClock.fillRect(14, 25 + tHop, 2, 2)
+        vigClock.fillStyle = '#0f172a'
+        vigClock.fillRect(14, 29 + tHop, 1, 1)
+        vigClock.fillRect(18, 29 + tHop, 1, 1)
+
+        // 04: Mailbox + Waving Cheese Cat + Sakura Petals
+        vigMail.imageSmoothingEnabled = false
+        vigMail.clearRect(0, 0, 56, 40)
+        vigMail.fillStyle = '#86efac'
+        vigMail.fillRect(0, 34, 56, 6)
+        // Mailbox
+        vigMail.fillStyle = '#78350f'
+        vigMail.fillRect(11, 27, 3, 8)
+        vigMail.fillStyle = '#dc2626'
+        vigMail.fillRect(8, 20, 9, 7)
+        vigMail.fillStyle = '#fbcfe8'
+        vigMail.fillRect(9, 19, 7, 2)
+        // Bobbing sky-blue envelope
+        const envBob = Math.round(Math.sin(ms / 240) * 1.5)
+        vigMail.fillStyle = '#38bdf8'
+        vigMail.fillRect(8, 10 + envBob, 9, 6)
+        vigMail.fillStyle = '#ffffff'
+        vigMail.fillRect(9, 11 + envBob, 7, 4)
+        vigMail.fillStyle = '#0284c7'
+        vigMail.fillRect(10, 12 + envBob, 1, 1)
+        vigMail.fillRect(12, 13 + envBob, 1, 1)
+        vigMail.fillRect(14, 12 + envBob, 1, 1)
+        // Waving Cheese Cat
+        drawGrid(vigMail, beat ? SPRITES.catB : SPRITES.catA, SPR_PAL, 30, 21)
+        // Drifting petals
+        vigMail.fillStyle = '#fbcfe8'
+        vigMail.fillRect((Math.floor(ms / 90) + 4) % 54, (Math.floor(ms / 120) + 2) % 32, 2, 1)
+        vigMail.fillRect((Math.floor(ms / 110) + 28) % 54, (Math.floor(ms / 140) + 12) % 32, 2, 1)
       }
 
       function renderHero(ms) {
@@ -1876,8 +2626,8 @@
         ctx.clearRect(0, 0, 160, 128)
         const isWinter = demoTheme === 'winter'
         const celebrating = !demoDnd && ms < fireworksUntil
+        const beat = Math.floor(ms / 520) % 2 === 0
 
-        // Ground
         ctx.fillStyle = isWinter ? '#f8fafc' : '#86efac'
         ctx.fillRect(14, 108, 132, 3)
         ctx.fillStyle = isWinter ? '#e2e8f0' : '#4ade80'
@@ -1885,46 +2635,23 @@
         ctx.fillStyle = isWinter ? '#cbd5e1' : '#22c55e'
         ctx.fillRect(16, 115, 128, 3)
 
-        if (celebrating) drawFireworks(ms)
+        if (celebrating) {
+          drawFireworks(ctx, ms, [
+            { cx: 36, cy: 30, col: '#fde047', offset: 0 },
+            { cx: 120, cy: 26, col: '#38bdf8', offset: 360 },
+            { cx: 78, cy: 18, col: '#fb7185', offset: 720 }
+          ])
+        }
 
-        drawNoticeBoard(ms)
+        drawCompactNoticeBoard(ctx, 6, 72, demoTheme, demoTodos, ms, hoverZone === 'board')
 
-        // Left companion (Snowman / Bunny)
+        // Left companion: Authentic Snowman / Bunny sprite
         const hop = celebrating && Math.floor(ms / 160) % 2 === 0 ? -2 : 0
         if (isWinter) {
-          ctx.fillStyle = '#1e293b'
-          ctx.fillRect(12, 96 + hop, 6, 3)
-          ctx.fillRect(10, 99 + hop, 10, 1)
-          ctx.fillStyle = '#ef4444'
-          ctx.fillRect(12, 98 + hop, 6, 1)
-          ctx.fillStyle = '#f8fafc'
-          ctx.fillRect(12, 100 + hop, 6, 5)
-          ctx.fillRect(11, 106 + hop, 8, 7)
-          ctx.fillStyle = '#0f172a'
-          ctx.fillRect(13, 101 + hop, 1, 1)
-          ctx.fillRect(16, 101 + hop, 1, 1)
-          ctx.fillRect(15, 108 + hop, 1, 1)
-          ctx.fillRect(15, 110 + hop, 1, 1)
-          ctx.fillStyle = '#f97316'
-          ctx.fillRect(15, 102 + hop, 3, 1)
-          ctx.fillStyle = '#ef4444'
-          ctx.fillRect(12, 105 + hop, 6, 1)
+          drawGrid(ctx, beat || celebrating ? SPRITES.snowmanB : SPRITES.snowmanA, WIN_PAL, 7, 96 + hop)
         } else {
           const bHop = hop || (Math.floor(ms / 700) % 4 === 0 ? -1 : 0)
-          ctx.fillStyle = '#f8fafc'
-          ctx.fillRect(12, 98 + bHop, 2, 4)
-          ctx.fillRect(16, 98 + bHop, 2, 4)
-          ctx.fillStyle = '#fbcfe8'
-          ctx.fillRect(13, 99 + bHop, 1, 2)
-          ctx.fillRect(16, 99 + bHop, 1, 2)
-          ctx.fillStyle = '#f8fafc'
-          ctx.fillRect(11, 102 + bHop, 8, 5)
-          ctx.fillRect(10, 107 + bHop, 9, 6)
-          ctx.fillStyle = '#0f172a'
-          ctx.fillRect(13, 104 + bHop, 1, 1)
-          ctx.fillRect(16, 104 + bHop, 1, 1)
-          ctx.fillStyle = '#f472b6'
-          ctx.fillRect(14, 105 + bHop, 2, 1)
+          drawGrid(ctx, bHop ? SPRITES.bunnyB : SPRITES.bunnyA, SPR_PAL, 8, 99 + bHop)
         }
 
         // Mailbox
@@ -1954,13 +2681,12 @@
         ctx.fillRect(77, 96, 3, 15)
 
         if (isWinter) {
-          const tiers = [
+          for (const t of [
             { y: 26, h: 18, wTop: 2, wBot: 18 },
             { y: 40, h: 20, wTop: 10, wBot: 30 },
             { y: 56, h: 22, wTop: 18, wBot: 42 },
             { y: 74, h: 24, wTop: 26, wBot: 54 }
-          ]
-          for (const t of tiers) {
+          ]) {
             for (let dy = 0; dy < t.h; dy++) {
               const w = Math.round(t.wTop + ((t.wBot - t.wTop) * dy) / t.h)
               ctx.fillStyle = dy % 4 === 0 ? '#15803d' : '#166534'
@@ -1975,7 +2701,7 @@
             ctx.fillRect(79, 19, 2, 7)
             ctx.fillRect(76, 22, 8, 2)
           }
-          const lights = [
+          ;[
             [74, 48, '#ef4444', 0.2],
             [85, 52, '#38bdf8', 0.3],
             [69, 66, '#fde047', 0.4],
@@ -1985,38 +2711,33 @@
             [75, 85, '#ef4444', 0.75],
             [88, 84, '#fde047', 0.85],
             [96, 88, '#c084fc', 0.9]
-          ]
-          lights.forEach(([x, y, c, th], idx) => {
+          ].forEach(([x, y, c, th], idx) => {
             if (demoDecorProgress < th) return
-            const lit = Math.sin(ms / 380 + idx) > -0.2
-            ctx.fillStyle = lit ? c : '#334155'
+            ctx.fillStyle = Math.sin(ms / 380 + idx) > -0.2 ? c : '#334155'
             ctx.fillRect(x, y, 2, 2)
           })
-          // Gifts
-          ctx.fillStyle = '#ef4444'
-          ctx.fillRect(62, 106, 8, 6)
-          ctx.fillStyle = '#fde047'
-          ctx.fillRect(65, 106, 2, 6)
+          // Gifts + Decorator Elf
+          drawGrid(ctx, SPRITES.gift, WIN_PAL, 60, 105)
           ctx.fillStyle = '#14b8a6'
-          ctx.fillRect(72, 105, 8, 7)
+          ctx.fillRect(73, 105, 8, 7)
           ctx.fillStyle = '#f8fafc'
-          ctx.fillRect(75, 105, 2, 7)
+          ctx.fillRect(76, 105, 2, 7)
           if (demoDecorProgress >= 0.8) {
             ctx.fillStyle = '#8b5cf6'
-            ctx.fillRect(89, 107, 7, 5)
+            ctx.fillRect(88, 107, 7, 5)
             ctx.fillStyle = '#fde047'
-            ctx.fillRect(92, 107, 1, 5)
+            ctx.fillRect(91, 107, 1, 5)
           }
+          drawGrid(ctx, beat ? SPRITES.elfB : SPRITES.elfA, WIN_PAL, 48, 99)
         } else {
-          const clusters = [
+          for (const [cx, cy, rx, ry, col] of [
             [80, 50, 18, 12, '#f9a8d4'],
             [64, 58, 14, 10, '#fbcfe8'],
             [96, 58, 14, 10, '#fbcfe8'],
             [72, 38, 14, 10, '#f472b6'],
             [89, 38, 14, 10, '#f9a8d4'],
             [80, 30, 14, 9, '#fbcfe8']
-          ]
-          for (const [cx, cy, rx, ry, col] of clusters) {
+          ]) {
             ctx.fillStyle = col
             for (let y = -ry; y <= ry; y++) {
               const span = Math.round(rx * Math.sqrt(Math.max(0, 1 - (y * y) / (ry * ry))))
@@ -2033,22 +2754,20 @@
             ctx.fillStyle = '#fef08a'
             ctx.fillRect(lx, ly, 2, 2)
           }
+          // Cute Cheese Cat visiting the picnic
+          drawGrid(ctx, beat ? SPRITES.catB : SPRITES.catA, SPR_PAL, 46, 99)
           ctx.fillStyle = '#d97706'
-          ctx.fillRect(66, 106, 9, 6)
+          ctx.fillRect(67, 106, 9, 6)
           ctx.fillStyle = '#ef4444'
-          ctx.fillRect(66, 106, 9, 2)
+          ctx.fillRect(67, 106, 9, 2)
         }
 
-        // Right companion (Rudolph / Squirrel)
+        // Right companion: Authentic Rudolph / Squirrel sprite
         const rHop = celebrating && Math.floor(ms / 150) % 2 === 0 ? -2 : 0
-        ctx.fillStyle = isWinter ? '#92400e' : '#b45309'
-        ctx.fillRect(124, 102 + rHop, 9, 5)
-        ctx.fillRect(122, 99 + rHop, 5, 4)
-        ctx.fillRect(125, 107 + rHop, 2, 5)
-        ctx.fillRect(130, 107 + rHop, 2, 5)
         if (isWinter) {
-          ctx.fillStyle = Math.sin(ms / 260) > 0 ? '#ff2d55' : '#b91c1c'
-          ctx.fillRect(121, 101 + rHop, 2, 2)
+          drawGrid(ctx, rHop ? SPRITES.rudolphB : SPRITES.rudolphA, WIN_PAL, 118, 94 + rHop)
+        } else {
+          drawGrid(ctx, rHop ? SPRITES.squirrelB : SPRITES.squirrelA, SPR_PAL, 121, 101 + rHop)
         }
 
         // Vintage Streetlamp Clock
@@ -2080,13 +2799,18 @@
           ctx.fillStyle = isWinter ? 'rgba(248, 250, 252, 0.85)' : 'rgba(251, 207, 232, 0.9)'
           ctx.fillRect(Math.round(x), Math.round(y), p.size, p.size)
         }
+      }
 
-        requestAnimationFrame(renderHero)
+      function tickAll(ms) {
+        renderHero(ms)
+        renderSpriteTiles(ms)
+        renderFeatureVignettes(ms)
+        requestAnimationFrame(tickAll)
       }
 
       applyLanguage('ko')
       syncRouteFromHash()
-      requestAnimationFrame(renderHero)
+      requestAnimationFrame(tickAll)
     </script>
   </body>
 </html>
