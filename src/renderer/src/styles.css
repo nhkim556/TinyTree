@@ -77,6 +77,10 @@ body,
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
+.speech-bubble.hint {
+  pointer-events: none;
+}
+
 .speech-bubble.urgent {
   cursor: pointer;
   background: rgba(127, 29, 29, 0.96);

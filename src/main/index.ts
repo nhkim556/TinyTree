@@ -211,6 +211,7 @@ function createOverlayWindow(): BrowserWindow {
     height,
     x,
     y,
+    show: false,
     transparent: true,
     frame: false,
     resizable: false,
@@ -236,13 +237,20 @@ function createOverlayWindow(): BrowserWindow {
 
   reinforceAlwaysOnTop(win, true)
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  win.setIgnoreMouseEvents(true, { forward: true })
 
   win.once('ready-to-show', () => {
     win.showInactive()
+    win.setIgnoreMouseEvents(true, { forward: true })
     reinforceAlwaysOnTop(win, true)
   })
 
+  win.on('hide', () => {
+    win.setIgnoreMouseEvents(true, { forward: true })
+  })
+
   win.on('show', () => {
+    win.setIgnoreMouseEvents(true, { forward: true })
     reinforceAlwaysOnTop(win, true)
   })
 

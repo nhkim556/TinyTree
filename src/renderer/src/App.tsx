@@ -43,6 +43,7 @@ import {
   type CalendarSyncState,
   type ClockPopoverTab
 } from './components/SchedulePopover'
+import { HOVER_CONTROL_SELECTOR, shouldCaptureOverlayPointer } from './utils/overlayHitTest'
 import { TodoPopover } from './components/TodoPopover'
 import { useMailbox } from './hooks/useMailbox'
 import { usePomodoro } from './hooks/usePomodoro'
@@ -257,7 +258,11 @@ export function App() {
   const startMsRef = useRef<number | null>(null)
   const ignoreMouseRef = useRef<boolean | null>(null)
   const dragOriginRef = useRef<{ x: number; y: number } | null>(null)
+  const dragCleanupRef = useRef<(() => void) | null>(null)
+  const pointerDownInOverlayRef = useRef(false)
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null)
   const hideTimerRef = useRef<number | null>(null)
+  const sceneHoveredRef = useRef(false)
   const controlsHoveredRef = useRef(false)
   const wellnessIdxRef = useRef(0)
   const syncSeqRef = useRef(0)
@@ -765,7 +770,17 @@ export function App() {
       setActivePanel('none')
       setShowOnboarding(true)
     })
-    const offExpand = window.tinytree.onExpandOverlay(() => setIsCollapsed(false))
+    const offExpand = window.tinytree.onExpandOverlay(() => {
+      ignoreMouseRef.current = null
+      lastPointerRef.current = null
+      pointerDownInOverlayRef.current = false
+      controlsHoveredRef.current = false
+      sceneHoveredRef.current = false
+      setControlsHovered(false)
+      setSceneHovered(false)
+      setIsCollapsed(false)
+      window.tinytree?.setIgnoreMouseEvents(true)
+    })
     const offRestored = window.tinytree.onDataRestored(() => {
       window.location.reload()
     })
@@ -934,7 +949,17 @@ export function App() {
     ]
   )
 
-  // Electron click-through helper
+  const urgentItem = snapshot.imminentSchedules[0]
+  const hasPomodoroBanner = pomodoro.bannerActive && Boolean(pomodoro.alert)
+  const hasUrgentBanner = !display.dndEnabled && (Boolean(urgentItem) || hasPomodoroBanner)
+  const showPomodoroPill =
+    !display.dndEnabled && pomodoro.status !== 'idle' && activePanel !== 'schedules'
+  const hasWellnessBanner = !display.dndEnabled && Boolean(wellnessNudge)
+  const hasUnreadMailBtn = !display.dndEnabled && mailbox.unreadCount > 0 && activePanel !== 'mailbox'
+  const hasUpcomingPill =
+    !display.dndEnabled && Boolean(nextUpcomingSchedule) && activePanel !== 'schedules'
+
+  // Electron click-through helper (deduplicated to avoid redundant IPC)
   const setClickThrough = useCallback((ignore: boolean) => {
     if (!window.tinytree) return
     if (ignoreMouseRef.current === ignore) return
@@ -942,11 +967,222 @@ export function App() {
     window.tinytree.setIgnoreMouseEvents(ignore)
   }, [])
 
-  useEffect(() => {
-    if (activePanel !== 'none' || showOnboarding) {
-      setClickThrough(false)
+  const cancelHideTimer = useCallback(() => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current)
+      hideTimerRef.current = null
     }
-  }, [activePanel, setClickThrough, showOnboarding])
+  }, [])
+
+  const isCanvasPointInteractive = useCallback((clientX: number, clientY: number): boolean => {
+    const canvas = canvasRef.current
+    if (!canvas) return false
+    const rect = canvas.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return false
+    const px = ((clientX - rect.left) / rect.width) * PIXEL_WIDTH
+    const py = ((clientY - rect.top) / rect.height) * PIXEL_HEIGHT
+    if (px < 0 || px > PIXEL_WIDTH || py < 0 || py > PIXEL_HEIGHT) return false
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    const opaque = ctx ? isOpaquePixel(ctx, px, py) : false
+    const inControlsBridge =
+      (sceneHoveredRef.current || controlsHoveredRef.current) &&
+      py >= 106 &&
+      px >= 12 &&
+      px <= 148
+    return opaque || inControlsBridge
+  }, [])
+
+  const scheduleHideControlsRef = useRef<() => void>(() => {})
+
+  const updateClickThroughAt = useCallback(
+    (clientX: number, clientY: number) => {
+      const target = document.elementFromPoint(clientX, clientY)
+      // Self-heal controlsHovered if a hovered pill/banner unmounted without firing onMouseLeave
+      if (controlsHoveredRef.current && (!target || !target.closest(HOVER_CONTROL_SELECTOR))) {
+        controlsHoveredRef.current = false
+        setControlsHovered(false)
+        scheduleHideControlsRef.current()
+      }
+      const capture = shouldCaptureOverlayPointer({
+        target,
+        canvas: canvasRef.current,
+        isDragging: dragOriginRef.current !== null || pointerDownInOverlayRef.current,
+        isCanvasPointInteractive: () => isCanvasPointInteractive(clientX, clientY)
+      })
+      setClickThrough(!capture)
+    },
+    [isCanvasPointInteractive, setClickThrough]
+  )
+
+  const scheduleHideControls = useCallback(() => {
+    cancelHideTimer()
+    hideTimerRef.current = window.setTimeout(() => {
+      hideTimerRef.current = null
+      if (controlsHoveredRef.current || dragOriginRef.current) return
+      sceneHoveredRef.current = false
+      setSceneHovered(false)
+      const pos = lastPointerRef.current
+      if (pos) {
+        updateClickThroughAt(pos.x, pos.y)
+      } else {
+        setClickThrough(true)
+      }
+    }, 500)
+  }, [cancelHideTimer, setClickThrough, updateClickThroughAt])
+
+  useEffect(() => {
+    scheduleHideControlsRef.current = scheduleHideControls
+  }, [scheduleHideControls])
+
+  // Global pixel/element-exact hit-testing so transparent areas above/around popovers pass clicks through
+  useEffect(() => {
+    if (!window.tinytree) return
+    ignoreMouseRef.current = null
+    setClickThrough(true)
+
+    const isNativePopupActive = (): boolean => {
+      const active = document.activeElement
+      if (!active || !active.closest('.popover-panel')) return false
+      if (active.tagName === 'SELECT') return true
+      if (active instanceof HTMLInputElement && active.type === 'date') return true
+      return false
+    }
+
+    const onWindowMouseMove = (e: MouseEvent): void => {
+      if (pointerDownInOverlayRef.current && (e.buttons & 1) === 0) {
+        pointerDownInOverlayRef.current = false
+      }
+      lastPointerRef.current = { x: e.clientX, y: e.clientY }
+      updateClickThroughAt(e.clientX, e.clientY)
+    }
+
+    const onWindowMouseDown = (e: MouseEvent): void => {
+      if (e.button !== 0) return
+      lastPointerRef.current = { x: e.clientX, y: e.clientY }
+      const target = document.elementFromPoint(e.clientX, e.clientY)
+      const capture = shouldCaptureOverlayPointer({
+        target,
+        canvas: canvasRef.current,
+        isDragging: false,
+        isCanvasPointInteractive: () => isCanvasPointInteractive(e.clientX, e.clientY)
+      })
+      if (capture) {
+        pointerDownInOverlayRef.current = true
+        setClickThrough(false)
+      }
+    }
+
+    const onWindowMouseUp = (e: MouseEvent): void => {
+      if (!pointerDownInOverlayRef.current) return
+      pointerDownInOverlayRef.current = false
+      lastPointerRef.current = { x: e.clientX, y: e.clientY }
+      updateClickThroughAt(e.clientX, e.clientY)
+    }
+
+    const onDocumentMouseLeave = (): void => {
+      if (dragOriginRef.current || pointerDownInOverlayRef.current) return
+      if (isNativePopupActive()) return
+      lastPointerRef.current = null
+      setClickThrough(true)
+    }
+
+    const onDocumentChange = (e: Event): void => {
+      const target = e.target
+      if (target instanceof Element && target.closest('.popover-panel')) {
+        ignoreMouseRef.current = null
+        setClickThrough(false)
+      }
+    }
+
+    const onWindowBlur = (): void => {
+      // Clear renderer cache so any main-side hide/show click-through reset never desyncs
+      ignoreMouseRef.current = null
+      pointerDownInOverlayRef.current = false
+      if (!dragOriginRef.current && !isNativePopupActive()) {
+        lastPointerRef.current = null
+        setClickThrough(true)
+      }
+    }
+
+    const onVisibilityChange = (): void => {
+      ignoreMouseRef.current = null
+      if (document.hidden) {
+        pointerDownInOverlayRef.current = false
+        lastPointerRef.current = null
+        controlsHoveredRef.current = false
+        sceneHoveredRef.current = false
+        setControlsHovered(false)
+        setSceneHovered(false)
+        setClickThrough(true)
+      }
+    }
+
+    window.addEventListener('mousemove', onWindowMouseMove)
+    window.addEventListener('mousedown', onWindowMouseDown)
+    window.addEventListener('mouseup', onWindowMouseUp)
+    window.addEventListener('blur', onWindowBlur)
+    document.addEventListener('mouseleave', onDocumentMouseLeave)
+    document.addEventListener('change', onDocumentChange, true)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      window.removeEventListener('mousemove', onWindowMouseMove)
+      window.removeEventListener('mousedown', onWindowMouseDown)
+      window.removeEventListener('mouseup', onWindowMouseUp)
+      window.removeEventListener('blur', onWindowBlur)
+      document.removeEventListener('mouseleave', onDocumentMouseLeave)
+      document.removeEventListener('change', onDocumentChange, true)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [isCanvasPointInteractive, setClickThrough, updateClickThroughAt])
+
+  // Re-evaluate click-through right after panels/onboarding/pills/banners mount or unmount
+  useEffect(() => {
+    if (!window.tinytree) return
+    const rafId = window.requestAnimationFrame(() => {
+      if (dragOriginRef.current || pointerDownInOverlayRef.current) {
+        setClickThrough(false)
+        return
+      }
+      const pos = lastPointerRef.current
+      if (pos) {
+        updateClickThroughAt(pos.x, pos.y)
+      } else {
+        if (controlsHoveredRef.current) {
+          controlsHoveredRef.current = false
+          setControlsHovered(false)
+        }
+        setClickThrough(true)
+      }
+    })
+    return () => window.cancelAnimationFrame(rafId)
+  }, [
+    activePanel,
+    display.dndEnabled,
+    hasUnreadMailBtn,
+    hasUpcomingPill,
+    hasUrgentBanner,
+    hasWellnessBanner,
+    isCollapsed,
+    setClickThrough,
+    showOnboarding,
+    showPomodoroPill,
+    updateClickThroughAt
+  ])
+
+  // Allow Escape key to close any open popover or onboarding card cleanly
+  useEffect(() => {
+    if (activePanel === 'none' && !showOnboarding) return
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      if (activePanel !== 'none') {
+        setActivePanel('none')
+      } else if (showOnboarding) {
+        dismissOnboarding()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [activePanel, dismissOnboarding, showOnboarding])
 
   const todoPendingCount = useMemo(() => todos.filter((t) => !t.done).length, [todos])
   const todoTotalCount = todos.length
@@ -992,27 +1228,11 @@ export function App() {
     todoTotalCount
   ])
 
-  const cancelHideTimer = useCallback(() => {
-    if (hideTimerRef.current !== null) {
-      window.clearTimeout(hideTimerRef.current)
-      hideTimerRef.current = null
-    }
-  }, [])
-
-  const scheduleHideControls = useCallback(() => {
-    cancelHideTimer()
-    hideTimerRef.current = window.setTimeout(() => {
-      hideTimerRef.current = null
-      if (controlsHoveredRef.current || dragOriginRef.current) return
-      setSceneHovered(false)
-      if (activePanel === 'none') {
-        setClickThrough(true)
-      }
-    }, 500)
-  }, [activePanel, cancelHideTimer, setClickThrough])
-
   useEffect(() => {
-    return () => cancelHideTimer()
+    return () => {
+      cancelHideTimer()
+      dragCleanupRef.current?.()
+    }
   }, [cancelHideTimer])
 
   const enterInteractiveUi = useCallback(() => {
@@ -1038,18 +1258,26 @@ export function App() {
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     const opaque = ctx ? isOpaquePixel(ctx, px, py) : false
     const zone = themePack.getHoverZone(px, py, snapshot.santaPresent)
-    const inControlsBridge = (sceneHovered || controlsHovered) && py >= 106 && px >= 12 && px <= 148
+    const inControlsBridge =
+      (sceneHoveredRef.current || controlsHoveredRef.current) &&
+      py >= 106 &&
+      px >= 12 &&
+      px <= 148
 
     setHoverZone(opaque ? zone : 'none')
 
     if (opaque || inControlsBridge) {
       cancelHideTimer()
+      sceneHoveredRef.current = true
       setSceneHovered(true)
       if (!dragOriginRef.current) {
         setClickThrough(false)
       }
-    } else if (activePanel === 'none' && !dragOriginRef.current && !controlsHoveredRef.current) {
-      scheduleHideControls()
+    } else if (!dragOriginRef.current && !controlsHoveredRef.current && !pointerDownInOverlayRef.current) {
+      setClickThrough(true)
+      if (activePanel === 'none') {
+        scheduleHideControls()
+      }
     }
   }
 
@@ -1073,31 +1301,59 @@ export function App() {
   }
 
   const handleDragStart = (e: ReactMouseEvent<HTMLButtonElement>): void => {
-    if (!window.tinytree) return
+    if (e.button !== 0 || !window.tinytree) return
+    dragCleanupRef.current?.()
     dragOriginRef.current = { x: e.screenX, y: e.screenY }
     setClickThrough(false)
 
+    const finishDrag = (ev?: MouseEvent): void => {
+      dragOriginRef.current = null
+      pointerDownInOverlayRef.current = false
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('blur', onCancel)
+      dragCleanupRef.current = null
+      if (ev) {
+        lastPointerRef.current = { x: ev.clientX, y: ev.clientY }
+        updateClickThroughAt(ev.clientX, ev.clientY)
+      } else {
+        setClickThrough(true)
+      }
+      if (!controlsHoveredRef.current) {
+        scheduleHideControls()
+      }
+    }
+
     const onMove = (ev: MouseEvent): void => {
       if (!dragOriginRef.current || !window.tinytree) return
+      if ((ev.buttons & 1) === 0) {
+        finishDrag(ev)
+        return
+      }
       const dx = ev.screenX - dragOriginRef.current.x
       const dy = ev.screenY - dragOriginRef.current.y
       dragOriginRef.current = { x: ev.screenX, y: ev.screenY }
       window.tinytree.moveOverlayBy(dx, dy)
     }
 
-    const onUp = (): void => {
+    const onUp = (ev: MouseEvent): void => finishDrag(ev)
+    const onCancel = (): void => finishDrag()
+
+    dragCleanupRef.current = () => {
       dragOriginRef.current = null
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('blur', onCancel)
+      dragCleanupRef.current = null
     }
 
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('blur', onCancel)
   }
-
-  const urgentItem = snapshot.imminentSchedules[0]
-  const hasPomodoroBanner = pomodoro.bannerActive && Boolean(pomodoro.alert)
-  const hasUrgentBanner = !display.dndEnabled && (Boolean(urgentItem) || hasPomodoroBanner)
 
   const hoverBubble = useMemo(() => {
     if (!display.dndEnabled && urgentItem) {
@@ -1240,7 +1496,6 @@ export function App() {
             }`}
             onClick={() => {
               setIsCollapsed(false)
-              setClickThrough(false)
             }}
             title="TinyTree 다시 열기"
           >
@@ -1254,17 +1509,10 @@ export function App() {
   const upcomingMeta = nextUpcomingSchedule
     ? getScheduleLabelMeta(nextUpcomingSchedule.label)
     : null
-  const showPomodoroPill =
-    !display.dndEnabled && pomodoro.status !== 'idle' && activePanel !== 'schedules'
   const updatePill = getUpdatePillPresentation(autoUpdateState, display.dndEnabled)
 
   return (
-    <main
-      className={`overlay-root ${isElectron ? 'electron-mode' : 'web-preview-mode'}`}
-      onMouseEnter={() => {
-        if (activePanel !== 'none' || showOnboarding) setClickThrough(false)
-      }}
-    >
+    <main className={`overlay-root ${isElectron ? 'electron-mode' : 'web-preview-mode'}`}>
       <div className="overlay-stack">
         {showOnboarding && activePanel === 'none' && (
           <OnboardingCard
@@ -1604,6 +1852,7 @@ export function App() {
               onClick={() => {
                 cancelHideTimer()
                 controlsHoveredRef.current = false
+                sceneHoveredRef.current = false
                 setControlsHovered(false)
                 setSceneHovered(false)
                 setActivePanel('none')
