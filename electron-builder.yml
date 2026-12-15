@@ -18,7 +18,8 @@ mac:
         - arm64
         - x64
   hardenedRuntime: false
-  identity: null
+  gatekeeperAssess: false
+  identity: '-'
 win:
   target:
     - nsis

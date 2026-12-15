@@ -245,6 +245,15 @@ function createOverlayWindow(): BrowserWindow {
     reinforceAlwaysOnTop(win, true)
   })
 
+  // Fallback in case macOS delays ready-to-show on transparent overlay windows
+  win.webContents.once('did-finish-load', () => {
+    if (!win.isDestroyed() && !win.isVisible()) {
+      win.showInactive()
+      win.setIgnoreMouseEvents(true, { forward: true })
+      reinforceAlwaysOnTop(win, true)
+    }
+  })
+
   win.on('hide', () => {
     win.setIgnoreMouseEvents(true, { forward: true })
   })
@@ -848,6 +857,14 @@ if (!gotLock) {
 } else {
   app.on('second-instance', () => {
     bringToFront()
+  })
+
+  app.on('activate', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      mainWindow = createOverlayWindow()
+    } else {
+      bringToFront()
+    }
   })
 
   app.whenReady().then(() => {
