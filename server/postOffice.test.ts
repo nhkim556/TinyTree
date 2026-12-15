@@ -520,4 +520,108 @@ describe('TinyTree PostOffice server', () => {
     senderWs.close()
     recipientWs.close()
   })
+
+  it('tracks real authenticated devices for /api/stats & /stats dashboard while blocking unauthorized access and bots', async () => {
+    // Without statsAdminKey configured -> fail closed with 503
+    instance = createPostOfficeServer()
+    const noKeyServer = await instance.start(0, '127.0.0.1')
+    const unconfiguredRes = await fetch(`${noKeyServer.url}/api/stats`)
+    expect(unconfiguredRes.status).toBe(503)
+    await instance.close()
+
+    const adminKey = 'super-secret-admin-key-123456'
+    const savedDevices = new Map<string, import('./telemetry').DeviceTelemetryRecord>()
+    instance = createPostOfficeServer({
+      statsAdminKey: adminKey,
+      firestore: {
+        loadLetters: async () => [],
+        saveLetter: async () => undefined,
+        markLetterRead: async () => undefined,
+        loadAnonymousBroadcasts: async () => [],
+        saveAnonymousBroadcast: async () => undefined,
+        loadDevices: async () => Array.from(savedDevices.values()),
+        saveDevice: async (dev) => {
+          savedDevices.set(dev.codeHash, { ...dev })
+        }
+      }
+    })
+    const { url, wsUrl } = await instance.start(0, '127.0.0.1')
+
+    // Missing or wrong admin key -> 401
+    expect((await fetch(`${url}/api/stats`)).status).toBe(401)
+    expect((await fetch(`${url}/api/stats?key=wrong`)).status).toBe(401)
+
+    // Bots hitting /health, unauthenticated WS bots, and web previews do NOT inflate desktop stats
+    expect((await fetch(`${url}/health`)).status).toBe(200)
+    const botWs = new WebSocket(`${wsUrl}?code=TREE-8B8T`)
+    await waitForEvent(botWs, (ev) => ev.type === 'connected')
+    const webWs = new WebSocket(`${wsUrl}?code=TREE-7W7B`)
+    webWs.on('open', () => {
+      webWs.send(JSON.stringify({ type: 'auth', secret: 'c'.repeat(48), platform: 'web' }))
+    })
+    await waitForEvent(webWs, (ev) => ev.type === 'connected')
+
+    // Real desktop user connects over WS and sends auth with version & platform
+    const ws = new WebSocket(`${wsUrl}?code=TREE-4K9M`)
+    ws.on('open', () => {
+      ws.send(
+        JSON.stringify({
+          type: 'auth',
+          secret: 'a'.repeat(48),
+          appVersion: '1.0.7',
+          platform: 'win32'
+        })
+      )
+    })
+    await waitForEvent(ws, (ev) => ev.type === 'connected')
+
+    // Wait briefly for auth message to process on server
+    await new Promise((r) => setTimeout(r, 30))
+
+    botWs.close()
+    webWs.close()
+
+    // Second real user syncs via POST /api/inbox on macOS
+    const inboxRes = await fetch(`${url}/api/inbox`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: 'TREE-2B3C',
+        secret: 'b'.repeat(48),
+        appVersion: '1.0.7',
+        platform: 'darwin'
+      })
+    })
+    expect(inboxRes.status).toBe(200)
+
+    // Authenticated JSON stats via Authorization header
+    const statsRes = await fetch(`${url}/api/stats`, {
+      headers: { Authorization: `Bearer ${adminKey}` }
+    })
+    expect(statsRes.status).toBe(200)
+    const stats = (await statsRes.json()) as {
+      onlineNow: number
+      totalUniqueDevices: number
+      dau: number
+      byVersion: Record<string, number>
+      byPlatform: Record<string, number>
+    }
+    expect(stats.onlineNow).toBe(1)
+    expect(stats.totalUniqueDevices).toBe(2)
+    expect(stats.dau).toBe(2)
+    expect(stats.byVersion).toEqual({ '1.0.7': 2 })
+    expect(stats.byPlatform).toEqual({ win32: 1, darwin: 1 })
+    expect(savedDevices.size).toBe(2)
+
+    // Authenticated HTML dashboard via query key with strict CSP
+    const htmlRes = await fetch(`${url}/stats?key=${encodeURIComponent(adminKey)}`)
+    expect(htmlRes.status).toBe(200)
+    expect(htmlRes.headers.get('content-type')).toContain('text/html')
+    expect(htmlRes.headers.get('content-security-policy')).toContain("default-src 'none'")
+    const html = await htmlRes.text()
+    expect(html).toContain('TinyTree 실사용자 통계')
+    expect(html).toContain('v1.0.7')
+
+    ws.close()
+  })
 })

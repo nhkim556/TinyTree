@@ -1,4 +1,5 @@
 import type { Letter, LetterStamp } from '../src/shared/types'
+import type { DeviceTelemetryRecord } from './telemetry'
 
 export interface FirestorePersistence {
   loadLetters: () => Promise<Letter[]>
@@ -8,11 +9,16 @@ export interface FirestorePersistence {
   saveAnonymousBroadcast: (senderCode: string, letter: Letter) => Promise<void>
   loadMailboxSecrets?: () => Promise<Map<string, string>>
   saveMailboxSecret?: (code: string, secretHash: string) => Promise<void>
+  loadDevices?: () => Promise<DeviceTelemetryRecord[]>
+  saveDevice?: (device: DeviceTelemetryRecord) => Promise<void>
 }
 
 interface FirestoreFieldValue {
   stringValue?: string
   booleanValue?: boolean
+  arrayValue?: {
+    values?: Array<{ stringValue?: string }>
+  }
 }
 
 interface FirestoreDocument {
@@ -223,6 +229,74 @@ export function createFirestoreStore(options: {
       })
       if (!res.ok) {
         throw new Error(`Firestore saveMailboxSecret failed (${res.status})`)
+      }
+    },
+
+    async loadDevices(): Promise<DeviceTelemetryRecord[]> {
+      const loaded: DeviceTelemetryRecord[] = []
+      const base = await baseUrl()
+      let pageToken = ''
+      for (let page = 0; page < 25; page++) {
+        const query = pageToken
+          ? `?pageSize=500&pageToken=${encodeURIComponent(pageToken)}`
+          : '?pageSize=500'
+        const res = await fetchFn(`${base}/tinytree_devices${query}`, {
+          headers: await authHeaders()
+        })
+        if (res.status === 404) return loaded
+        if (!res.ok) {
+          throw new Error(`Firestore loadDevices failed (${res.status})`)
+        }
+        const data = (await res.json()) as {
+          documents?: FirestoreDocument[]
+          nextPageToken?: string
+        }
+        for (const doc of data.documents ?? []) {
+          const f = doc.fields
+          const codeHash = f?.codeHash?.stringValue
+          if (!codeHash) continue
+          const activeDays = (f.activeDays?.arrayValue?.values ?? [])
+            .map((v) => v.stringValue)
+            .filter((d): d is string => typeof d === 'string')
+          loaded.push({
+            codeHash,
+            firstSeenAt: f.firstSeenAt?.stringValue ?? new Date().toISOString(),
+            lastSeenAt: f.lastSeenAt?.stringValue ?? new Date().toISOString(),
+            lastActiveDay: f.lastActiveDay?.stringValue ?? '',
+            activeDays,
+            appVersion: f.appVersion?.stringValue ?? 'legacy',
+            platform: f.platform?.stringValue ?? 'unknown'
+          })
+        }
+        if (!data.nextPageToken) return loaded
+        pageToken = data.nextPageToken
+      }
+      throw new Error('Firestore loadDevices exceeded pagination cap')
+    },
+
+    async saveDevice(device: DeviceTelemetryRecord): Promise<void> {
+      const url = `${await baseUrl()}/tinytree_devices/${encodeURIComponent(device.codeHash)}`
+      const res = await fetchFn(url, {
+        method: 'PATCH',
+        headers: await authHeaders(),
+        body: JSON.stringify({
+          fields: {
+            codeHash: { stringValue: device.codeHash },
+            firstSeenAt: { stringValue: device.firstSeenAt },
+            lastSeenAt: { stringValue: device.lastSeenAt },
+            lastActiveDay: { stringValue: device.lastActiveDay },
+            activeDays: {
+              arrayValue: {
+                values: device.activeDays.map((d) => ({ stringValue: d }))
+              }
+            },
+            appVersion: { stringValue: device.appVersion },
+            platform: { stringValue: device.platform }
+          }
+        })
+      })
+      if (!res.ok) {
+        throw new Error(`Firestore saveDevice failed (${res.status})`)
       }
     }
   }

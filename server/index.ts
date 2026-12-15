@@ -12,8 +12,9 @@ const dataFilePath =
 const useFirestore =
   process.env.USE_FIRESTORE === '1' || process.env.USE_FIRESTORE === 'true'
 const firestore = useFirestore ? createFirestoreStore() : undefined
+const statsAdminKey = process.env.STATS_ADMIN_KEY?.trim() || undefined
 
-const postOffice = createPostOfficeServer({ dataFilePath, firestore })
+const postOffice = createPostOfficeServer({ dataFilePath, firestore, statsAdminKey })
 
 postOffice
   .start(port, host)

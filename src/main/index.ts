@@ -838,6 +838,8 @@ function registerIpc(): void {
       }
     }
   )
+
+  ipcMain.handle('app:get-version', () => app.getVersion())
 }
 
 const gotLock = app.requestSingleInstanceLock()

@@ -216,14 +216,20 @@ export function useMailbox(): UseMailboxResult {
     })
   }, [])
 
+  const appVersionRef = useRef<string | undefined>(undefined)
+
   // Initial hydrate
   useEffect(() => {
     let active = true
     const load = async (): Promise<void> => {
-      const state = window.tinytree
-        ? await window.tinytree.getMailboxState()
-        : loadLocalMailbox()
+      const [state, ver] = window.tinytree
+        ? await Promise.all([
+            window.tinytree.getMailboxState(),
+            window.tinytree.getAppVersion().catch(() => undefined)
+          ])
+        : [loadLocalMailbox(), undefined]
       if (!active) return
+      appVersionRef.current = ver
       setProfile(state.profile)
       setLetters(state.letters)
       setSentLetters(Array.isArray(state.sentLetters) ? state.sentLetters : [])
@@ -244,6 +250,7 @@ export function useMailbox(): UseMailboxResult {
     let ws: WebSocket | null = null
     let retryTimer: number | null = null
     let retryAttempt = 0
+    const clientPlatform = window.tinytree?.getPlatform() ?? 'web'
 
     const clearRetry = (): void => {
       if (retryTimer !== null) {
@@ -263,7 +270,9 @@ export function useMailbox(): UseMailboxResult {
           body: JSON.stringify({
             code: profile.myCode,
             secret: profile.mailboxSecret,
-            includeAnonymous: includeAnon
+            includeAnonymous: includeAnon,
+            appVersion: appVersionRef.current,
+            platform: clientPlatform
           })
         })
         if (res.status === 404) {
@@ -339,7 +348,14 @@ export function useMailbox(): UseMailboxResult {
         if (closed) return
         retryAttempt = 0
         if (profile.mailboxSecret && ws?.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: 'auth', secret: profile.mailboxSecret }))
+          ws.send(
+            JSON.stringify({
+              type: 'auth',
+              secret: profile.mailboxSecret,
+              appVersion: appVersionRef.current,
+              platform: clientPlatform
+            })
+          )
         }
         setConnected(true)
         void syncInbox()

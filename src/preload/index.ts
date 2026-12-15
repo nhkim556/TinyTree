@@ -146,7 +146,8 @@ const bridge: TinyTreeBridge = {
   openExternalUrl: (url: string): void => {
     ipcRenderer.send('shell:open-external', url)
   },
-  getPlatform: () => process.platform
+  getPlatform: () => process.platform,
+  getAppVersion: (): Promise<string> => ipcRenderer.invoke('app:get-version')
 }
 
 contextBridge.exposeInMainWorld('tinytree', bridge)

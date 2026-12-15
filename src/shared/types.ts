@@ -277,4 +277,5 @@ export interface TinyTreeBridge {
   onAutoUpdateState: (callback: (state: AutoUpdateState) => void) => () => void
   openExternalUrl: (url: string) => void
   getPlatform: () => string
+  getAppVersion: () => Promise<string>
 }

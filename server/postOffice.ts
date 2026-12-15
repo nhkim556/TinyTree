@@ -15,6 +15,12 @@ import {
 } from '../src/shared/mailboxCode'
 import type { Letter, PostOfficeServerEvent } from '../src/shared/types'
 import type { FirestorePersistence } from './firestoreStore'
+import {
+  formatKstDate,
+  renderStatsHtml,
+  sanitizePlatform,
+  TelemetryTracker
+} from './telemetry'
 
 export interface PostOfficeOptions {
   dataFilePath?: string
@@ -29,6 +35,8 @@ export interface PostOfficeOptions {
   maxSocketsPerCode?: number
   /** Max WebSocket connections per IP (default: 20) */
   maxSocketsPerIp?: number
+  /** Optional admin key required to view /api/stats and /stats dashboard */
+  statsAdminKey?: string
   /** Optional GCP Firestore persistence adapter for Cloud Run durability */
   firestore?: FirestorePersistence
 }
@@ -97,7 +105,13 @@ function hashesEqual(aHex: string, bHex: string): boolean {
 function getClientIp(req: IncomingMessage): string {
   const forwarded = req.headers['x-forwarded-for']
   if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim()
+    const parts = forwarded
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean)
+    if (parts.length > 0) {
+      return parts[parts.length - 1]
+    }
   }
   return req.socket.remoteAddress ?? 'unknown'
 }
@@ -165,10 +179,12 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
   const lastAnonymousByCode = new Map<string, number>()
   const lastAnonymousByIp = new Map<string, number>()
   const socketsByCode = new Map<string, Set<WebSocket>>()
+  const authenticatedDesktopSockets = new Map<string, Set<WebSocket>>()
   const socketsByIp = new Map<string, Set<WebSocket>>()
 
   const directLimiter = new SlidingWindowLimiter()
   const inboxLimiter = new SlidingWindowLimiter()
+  const telemetry = new TelemetryTracker()
 
   const anonymousCooldownMs = options.anonymousCooldownMs ?? DEFAULT_ANONYMOUS_COOLDOWN_MS
   const maxDirectPerWindow = options.maxDirectLettersPerWindow ?? DEFAULT_MAX_DIRECT_PER_WINDOW
@@ -176,7 +192,38 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
   const maxInboxReadsPerMin = options.maxInboxReadsPerMinute ?? DEFAULT_MAX_INBOX_READS_PER_MIN
   const maxSocketsPerCode = options.maxSocketsPerCode ?? DEFAULT_MAX_SOCKETS_PER_CODE
   const maxSocketsPerIp = options.maxSocketsPerIp ?? DEFAULT_MAX_SOCKETS_PER_IP
+  const statsAdminKeyHash = options.statsAdminKey?.trim()
+    ? hashSecret(options.statsAdminKey.trim())
+    : null
   const firestore = options.firestore
+
+  const verifyStatsAdmin = (req: IncomingMessage, reqUrl: URL): boolean => {
+    if (!statsAdminKeyHash) return false
+    const authHeader = req.headers.authorization
+    const bearer =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : ''
+    const headerKey =
+      typeof req.headers['x-admin-key'] === 'string' ? req.headers['x-admin-key'].trim() : ''
+    const queryKey = reqUrl.searchParams.get('key')?.trim() ?? ''
+    const presented = bearer || headerKey || queryKey
+    if (!presented) return false
+    return hashesEqual(statsAdminKeyHash, hashSecret(presented))
+  }
+
+  const trackDevice = (
+    code: string,
+    meta?: { appVersion?: unknown; platform?: unknown }
+  ): void => {
+    const { record, shouldPersist } = telemetry.recordActivity(code, meta)
+    if (record && shouldPersist && firestore?.saveDevice) {
+      void firestore.saveDevice(record).catch((err) => {
+        telemetry.markPersistFailed(record.codeHash)
+        console.warn('[PostOffice] Firestore saveDevice failed:', err)
+      })
+    }
+  }
 
   // Load persisted letters from local file if configured (fallback when Firestore is not used)
   if (!firestore && options.dataFilePath && existsSync(options.dataFilePath)) {
@@ -297,15 +344,54 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
     const clientIp = getClientIp(req)
 
     if (req.method === 'GET' && (pathname === '/' || pathname === '/health')) {
-      let connectedClients = 0
-      for (const set of socketsByCode.values()) connectedClients += set.size
       sendJson(res, 200, {
         service: 'TinyTree PostOffice',
         ok: true,
-        clients: connectedClients,
+        clients: socketsByCode.size,
         letters: letters.length,
         anonymousLetters: anonymousBroadcasts.length
       })
+      return
+    }
+
+    // Admin-only anonymous usage statistics (JSON API + zero-JS HTML dashboard)
+    if (req.method === 'GET' && (pathname === '/api/stats' || pathname === '/stats')) {
+      if (!inboxLimiter.checkAndRecord(`stats:${clientIp}`, 30, 60_000)) {
+        sendJson(res, 429, { error: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요' })
+        return
+      }
+      if (!statsAdminKeyHash) {
+        sendJson(res, 503, { error: 'STATS_ADMIN_KEY 환경변수가 설정되지 않았습니다' })
+        return
+      }
+      if (!verifyStatsAdmin(req, reqUrl)) {
+        sendJson(res, 401, { error: '관리자 키가 올바르지 않습니다' })
+        return
+      }
+      const snap = telemetry.buildSnapshot(authenticatedDesktopSockets.size)
+      if (pathname === '/api/stats') {
+        sendJson(res, 200, {
+          ...snap,
+          letters: letters.length,
+          anonymousLetters: anonymousBroadcasts.length
+        })
+        return
+      }
+      const html = renderStatsHtml(snap, {
+        letters: letters.length,
+        anonymousLetters: anonymousBroadcasts.length
+      })
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'text/html; charset=utf-8')
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+      )
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.setHeader('X-Frame-Options', 'DENY')
+      res.setHeader('Referrer-Policy', 'no-referrer')
+      res.setHeader('Cache-Control', 'no-store')
+      res.end(html)
       return
     }
 
@@ -327,6 +413,9 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
         if (!verifyOrClaimMailbox(code, secret)) {
           sendJson(res, 403, { error: '우체통 인증 정보가 일치하지 않아요' })
           return
+        }
+        if (secret) {
+          trackDevice(code, { appVersion: body.appVersion, platform: body.platform })
         }
         sendJson(res, 200, { letters: buildInboxForCode(code, includeAnonymous) })
       } catch (err) {
@@ -654,10 +743,20 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
   })
 
   const wss = new WebSocketServer({ server, maxPayload: 4 * 1024 })
+  let lastHeartbeatKstDate = formatKstDate(new Date())
   const heartbeat = setInterval(() => {
     for (const client of wss.clients) {
       if (client.readyState === WebSocket.OPEN) {
         client.ping()
+      }
+    }
+    const now = new Date()
+    telemetry.recordOnlineCount(authenticatedDesktopSockets.size, now)
+    const todayKst = formatKstDate(now)
+    if (todayKst !== lastHeartbeatKstDate) {
+      lastHeartbeatKstDate = todayKst
+      for (const connectedCode of authenticatedDesktopSockets.keys()) {
+        trackDevice(connectedCode)
       }
     }
   }, 30_000)
@@ -727,14 +826,32 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
 
     ws.on('message', (raw) => {
       try {
-        const msg = JSON.parse(raw.toString('utf-8')) as { type?: string; secret?: string }
+        const msg = JSON.parse(raw.toString('utf-8')) as {
+          type?: string
+          secret?: string
+          appVersion?: unknown
+          platform?: unknown
+        }
         if (msg.type === 'auth') {
           const presented = isValidMailboxSecret(msg.secret) ? msg.secret.trim() : null
           if (!verifyOrClaimMailbox(code, presented)) {
             ws.close(4001, 'Invalid mailbox secret')
             return
           }
-          registerSocketForCode()
+          if (!registeredInMailbox) {
+            registerSocketForCode()
+          }
+          // Only record desktop telemetry when authenticated with a valid secret and not web preview
+          if (presented && sanitizePlatform(msg.platform) !== 'web') {
+            let authSet = authenticatedDesktopSockets.get(code)
+            if (!authSet) {
+              authSet = new Set()
+              authenticatedDesktopSockets.set(code, authSet)
+            }
+            authSet.add(ws)
+            telemetry.recordOnlineCount(authenticatedDesktopSockets.size)
+            trackDevice(code, { appVersion: msg.appVersion, platform: msg.platform })
+          }
         }
       } catch {
         // Ignore malformed client frames
@@ -745,6 +862,14 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
       if (authGraceTimer) {
         clearTimeout(authGraceTimer)
         authGraceTimer = null
+      }
+      telemetry.recordOnlineCount(authenticatedDesktopSockets.size)
+      const authBucket = authenticatedDesktopSockets.get(code)
+      if (authBucket) {
+        authBucket.delete(ws)
+        if (authBucket.size === 0) {
+          authenticatedDesktopSockets.delete(code)
+        }
       }
       const bucket = socketsByCode.get(code)
       if (bucket) {
@@ -772,7 +897,9 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
           const [loadedLetters, loadedAnon, loadedSecrets] = await Promise.all([
             firestore.loadLetters(),
             firestore.loadAnonymousBroadcasts(),
-            firestore.loadMailboxSecrets ? firestore.loadMailboxSecrets() : Promise.resolve(new Map<string, string>())
+            firestore.loadMailboxSecrets
+              ? firestore.loadMailboxSecrets()
+              : Promise.resolve(new Map<string, string>())
           ])
           letters.push(...loadedLetters.slice(-MAX_TOTAL_LETTERS))
           anonymousBroadcasts.push(...loadedAnon.slice(-MAX_ANONYMOUS_HISTORY))
@@ -781,6 +908,17 @@ export function createPostOfficeServer(options: PostOfficeOptions = {}): PostOff
           }
         } catch (err) {
           console.warn('[PostOffice] Firestore hydration failed, continuing in-memory:', err)
+        }
+
+        if (firestore.loadDevices) {
+          try {
+            const loadedDevices = await firestore.loadDevices()
+            telemetry.hydrate(loadedDevices)
+            telemetry.setHydrationComplete(true)
+          } catch (err) {
+            telemetry.setHydrationComplete(false)
+            console.warn('[PostOffice] Firestore loadDevices failed; skipping new device overwrites:', err)
+          }
         }
       }
       return await new Promise((resolve, reject) => {
